@@ -22,9 +22,10 @@
     'button[aria-label="Reject all"]', 'button[aria-label="Reject all cookies"]', 'button[aria-label="Decline all"]',
     'button[aria-label="Only necessary"]', '#truste-consent-required', '.qc-cmp2-summary-buttons button[mode="secondary"]:first-child'
   ];
-  var REJECT_WORDS = /^(reject( all)?( cookies)?|decline( all)?( cookies)?|deny( all)?|refuse( all)?|disagree|i disagree|do not (accept|agree|consent)|don'?t (accept|allow)|no,? thanks|(use )?(only|strictly) (necessary|essential|required)( cookies)?( only)?|(necessary|essential|required) (cookies )?only|accept (only )?(necessary|essential|required)( cookies)?( only)?|allow (only )?(necessary|essential|required)( cookies)?|continue without (accepting|agreeing)|alle ablehnen|ablehnen|nur (notwendige|erforderliche|essenzielle)( cookies)?( akzeptieren| zulassen)?|tout refuser|refuser( tout)?|continuer sans accepter|rechazar( todo| todas)?|solo (necesarias|esenciales)|rifiuta( tutto| tutti)?|solo necessari|atmesti( visus)?|tik (būtini|būtinieji)|отклонить( все)?|только (необходимые|обязательные)|odrzuć( wszystkie)?|tylko niezbędne|alles weigeren|weigeren|alleen noodzakelijk|avvisa alla|endast nödvändiga|hylkää kaikki|rejeitar( tudo| todos)?|apenas necessários|odmítnout vše|pouze nezbytné|reddet)$/i;
+  var REJECT_WORDS = /^(reject( all)?( cookies)?|(reject|decline|refuse|deny)( all)? (optional|non-essential|non-necessary|additional|other|unnecessary)( cookies)?|atsisakyti( visų| visus)?( slapukų)?|nesutinku|nepriimti|atmesti (visus )?(nebūtinus|papildomus|kitus)( slapukus)?|je refuse|отказаться|не принимать|nie zgadzam się|decline( all)?( cookies)?|deny( all)?|refuse( all)?|disagree|i disagree|do not (accept|agree|consent)|don'?t (accept|allow)|no,? thanks|(use )?(only|strictly) (necessary|essential|required)( cookies)?( only)?|(necessary|essential|required) (cookies )?only|accept (only )?(necessary|essential|required)( cookies)?( only)?|allow (only )?(necessary|essential|required)( cookies)?|continue without (accepting|agreeing)|alle ablehnen|ablehnen|nur (notwendige|erforderliche|essenzielle)( cookies)?( akzeptieren| zulassen)?|tout refuser|refuser( tout)?|continuer sans accepter|rechazar( todo| todas)?|solo (necesarias|esenciales)|rifiuta( tutto| tutti)?|solo necessari|atmesti( visus)?|tik (būtini|būtinieji)|отклонить( все)?|только (необходимые|обязательные)|odrzuć( wszystkie)?|tylko niezbędne|alles weigeren|weigeren|alleen noodzakelijk|avvisa alla|endast nödvändiga|hylkää kaikki|rejeitar( tudo| todos)?|apenas necessários|odmítnout vše|pouze nezbytné|reddet)$/i;
   var CLOSE_SELECTORS = 'button[aria-label*="close" i], button[aria-label*="dismiss" i], button[title*="close" i], [class*="close" i][role="button"], button[class*="close" i]';
   var closeTries = 0;
+  var saveTries = 0;
 
   // Known consent tools: exact buttons (checked first).
   var SELECTORS = [
@@ -129,21 +130,25 @@
       if (el && shown(el)) { click(el); return; }
     }
     var cands = document.querySelectorAll('button, [role="button"], a[href="#"], a:not([href]), input[type="button"], input[type="submit"]');
-    var bannerButton = null, saveButton = null;
+    var bannerButton = null, saveButton = null, reject = null;
     for (var j = 0; j < cands.length && j < 400; j++) {
       var b = cands[j];
       var text = clean(b.value || b.textContent || b.getAttribute('aria-label'));
       if (text.length > 60) continue;
       if (words.test(text)) {
         if (!inContext(b)) continue;
-        click(b);
-        return;
+        // A "Reject" button always wins (one on screen before one hidden in a settings layer).
+        if (shown(b)) { click(b); return; }
+        if (!reject) reject = b;
+        continue;
       }
       if (!bannerButton && WORDS.test(text) && inContext(b) && shown(b)) bannerButton = b;
       if (MODE === 'necessary' && !saveButton && SAVE_WORDS.test(text) && inContext(b) && shown(b)) saveButton = b;
     }
-    // No "Reject" button: only the necessary kinds ticked, then "Confirm selected".
-    if (saveButton && saveNecessary(saveButton)) return;
+    if (reject) { click(reject); return; }
+    // No "Reject" button: only the necessary kinds ticked, then "Confirm selected". Only from the
+    // second look: a banner that shows its "Reject" button a moment later still gets it.
+    if (saveButton && ++saveTries >= 2 && saveNecessary(saveButton)) return;
     // Only necessary, but the banner has just "Accept": its × (no consent given).
     if (MODE === 'necessary' && bannerButton && ++closeTries >= 2) {
       var box = bannerButton.closest('[role="dialog"],dialog,[aria-modal="true"],aside,div');
