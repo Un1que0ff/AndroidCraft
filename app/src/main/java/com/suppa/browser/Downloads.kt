@@ -280,6 +280,44 @@ object Downloads {
         Tabs.tabs.filter { U.hostOf(it.url) == "suppa.downloads" }.forEach { Bridge.send(it.view, json) }
     }
 
+    /** A file name in two: the end (its extension and a few letters before it) always shows. */
+    private fun nameParts(name: String): Pair<String, String> {
+        val dot = name.lastIndexOf('.').takeIf { it > 0 && name.length - it <= 8 } ?: name.length
+        val cut = (dot - 6).coerceAtLeast(0)
+        return name.substring(0, cut) to name.substring(cut)
+    }
+
+    private fun mimeOf(d: Dl): String {
+        val ext = d.name.substringAfterLast('.', "").lowercase()
+        val guess = if (ext.isEmpty()) null else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        return d.mime.takeIf { it.isNotEmpty() && it != "application/octet-stream" } ?: guess ?: d.mime.ifEmpty { "application/octet-stream" }
+    }
+
+    private val iconCache = HashMap<String, String>()
+
+    /** The icon of the app that opens the file (like BrowserCraft's file icons), "" if none. */
+    private fun iconOf(d: Dl): String = iconCache.getOrPut(mimeOf(d)) {
+        try {
+            val pm = U.ctx.packageManager
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://downloads/file"), mimeOf(d))
+            // No default app: Android's chooser answers ("android"); then the first app that can.
+            val info = pm.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.takeIf { it.activityInfo?.packageName != "android" }
+                ?: pm.queryIntentActivities(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).firstOrNull()
+            info?.loadIcon(pm)?.let { dr ->
+                val n = 64
+                val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+                dr.setBounds(0, 0, n, n)
+                dr.draw(android.graphics.Canvas(b))
+                val out = java.io.ByteArrayOutputStream()
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                b.recycle()
+                "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            } ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun openFile(d: Dl) {
         try {
             val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(d.uri), d.mime.ifEmpty { U.ctx.contentResolver.getType(Uri.parse(d.uri)) ?: "*/*" })
@@ -319,11 +357,15 @@ object Downloads {
         val out = mutableListOf<Item>()
         if (recent.isEmpty()) out.add(Item(0, "No downloads yet").enabled(false))
         recent.forEach { d ->
-            out.add(Item(1000 + items().indexOf(d).toLong(), d.name).key(shortStatus(d)).enabled(d.state == "done" || d.state == "active"))
+            val (head, tail) = nameParts(d.name)
+            val it = Item(1000 + items().indexOf(d).toLong(), head).tail(tail).key(shortStatus(d)).enabled(d.state == "done" || d.state == "active")
+            val icon = iconOf(d)
+            out.add(if (icon.isNotEmpty()) it.icon(icon) else it.glyph("page"))
         }
         out.add(Item.sep())
         out.add(Item(1, "All downloads"))
-        Popup.show("downloads", out, x, y, middle = true) { id ->
+        // As wide as about two thirds of the screen, whatever the names (a long one ends in "...").
+        Popup.show("downloads", out, x, y, middle = true, widthPart = 0.69f) { id ->
             val k = id?.toInt() ?: return@show
             if (k == 1) Commands.run("downloads") else items().getOrNull(k - 1000)?.let { if (it.state == "done") openFile(it) else Commands.run("downloads") }
         }

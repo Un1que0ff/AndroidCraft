@@ -27,6 +27,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />
         </intent>
+        <!-- (the app that opens a downloaded file: its icon in the downloads popup) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
         <package android:name="com.waze" />
     </queries>
 

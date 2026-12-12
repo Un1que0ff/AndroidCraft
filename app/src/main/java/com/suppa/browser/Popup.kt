@@ -30,6 +30,8 @@ class Item(var id: Long = 0, var label: String = "") {
     var sub = listOf<Item>()
     var ctx = listOf<Item>()
     var glyph = ""
+    /** The end of the label that always shows (a file's extension): the rest is cut with "..." first. */
+    var tail = ""
     var row = listOf<RowButton>()
 
     fun key(k: String) = apply { key = k }
@@ -41,10 +43,11 @@ class Item(var id: Long = 0, var label: String = "") {
     fun ctx(items: List<Item>) = apply { ctx = items }
     /** One of BrowserCraft's line icons (GLYPHS in menu.html), e.g. "newtab", "history", "settings". */
     fun glyph(g: String) = apply { glyph = g }
+    fun tail(t: String) = apply { tail = t }
 
     fun json(): JSONObject = U.obj(
         "id" to id, "l" to label, "k" to key, "i" to icon, "c" to checked, "e" to enabled, "s" to sep, "h" to hot,
-        "d" to drag, "H" to heading, "P" to para, "g" to glyph,
+        "d" to drag, "H" to heading, "P" to para, "g" to glyph, "T" to tail,
         "R" to JSONArray().apply { row.forEach { put(U.obj("id" to it.id, "g" to it.glyph, "t" to it.title, "e" to it.enabled, "c" to it.on)) } },
         "sub" to JSONArray().apply { sub.forEach { put(it.json()) } },
         "ctx" to JSONArray().apply { ctx.forEach { put(it.json()) } },
@@ -129,10 +132,18 @@ object Popup {
     /** A popup is on the screen right now. */
     fun isShown() = visible
 
+    /** A menu as wide as this part of the screen (whatever its texts), or 0: as wide as its texts. */
+    private var widthPart = 0f
+
     private fun showMsg(items: List<Item>): String = U.obj(
         "type" to "show", "items" to JSONArray().apply { items.forEach { put(it.json()) } }, "dark" to Prefs.dark,
         // (The 8 dp margins of place(), at any interface scale: a menu at its widest is never cut.)
         "maxw" to ((stage.width - stage.paddingLeft - stage.paddingRight - 2 * U.dp(8f)) / (Bridge.scale() * U.density())).toInt(),
+        "fixw" to (if (widthPart <= 0f) 0 else minOf(
+            (stage.width - stage.paddingLeft - stage.paddingRight) * widthPart / (Bridge.scale() * U.density()),
+            (stage.width - stage.paddingLeft - stage.paddingRight - 2 * U.dp(8f)) / (Bridge.scale() * U.density()),
+            460f,
+        ).toInt()),
         "accent" to Prefs.accentColor(), "on_accent" to Prefs.onAccent, "colors" to Prefs.colorsJson(),
         "radius" to Prefs.radius, "squircle" to (Prefs.cornerShape == "squircle"),
     ).toString()
@@ -143,7 +154,7 @@ object Popup {
      */
     fun show(
         key: String, items: List<Item>, x: Float, y: Float, right: Boolean = true, center: Boolean = false,
-        reorder: ((Int, Int) -> Unit)? = null, middle: Boolean = false, pick: (Long?) -> Unit,
+        reorder: ((Int, Int) -> Unit)? = null, middle: Boolean = false, widthPart: Float = 0f, pick: (Long?) -> Unit,
     ) {
         // Tapping the button of the menu that was just closed by that tap: stays closed.
         // (Not a popup opened by a choice in the one that just closed: "Update now" -> "Downloading...".)
@@ -152,7 +163,7 @@ object Popup {
         if (key != "dialog" && !picking && !visible && key == hiddenKey && System.currentTimeMillis() - hiddenAt < 350) return
         // A dialog while another is open (two alerts, a permission question): it waits its turn.
         if (key == "dialog" && onPick != null && this.key == "dialog") {
-            waiting.add { show(key, items, x, y, right, center, reorder, middle, pick) }
+            waiting.add { show(key, items, x, y, right, center, reorder, middle, widthPart, pick) }
             return
         }
         if (onPick != null) finish(null, notify = true)
@@ -162,6 +173,7 @@ object Popup {
         this.right = right
         this.center = center
         this.middle = middle
+        this.widthPart = widthPart
         onPick = pick
         onReorder = reorder
         MainActivity.act.hideKeyboard()

@@ -62,8 +62,12 @@
   .iconrow button.on { color: var(--accent); }
   .iconrow button.on svg { fill: currentColor; fill-opacity: .25; }
   .iconrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-  .ico { width: 16px; height: 16px; flex: 0 0 16px; object-fit: contain; }
+  .ico { width: 18px; height: 18px; flex: 0 0 18px; object-fit: contain; }
   .lab { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+  .lab.split { display: flex; min-width: 0; }
+  .lab.split .hd { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lab.split .tl { flex: 0 0 auto; }
+  .lab.split + .key { margin-left: 12px; }
   .key { color: var(--muted); font-size: 9pt; margin-left: 24px; }
   .arr { color: var(--muted); margin-left: 12px; }
   .sep { height: 1px; background: var(--border); margin: 5px 6px; }
@@ -322,7 +326,17 @@ function render() {
     }
     const lab = document.createElement('span');
     lab.className = 'lab';
-    lab.textContent = it.l;
+    if (it.T) {
+      // A file name: its end (the extension) always shows, the rest gets the "...".
+      lab.classList.add('split');
+      const hd = document.createElement('span');
+      hd.className = 'hd';
+      hd.textContent = it.l;
+      const tl = document.createElement('span');
+      tl.className = 'tl';
+      tl.textContent = it.T;
+      lab.append(hd, tl);
+    } else lab.textContent = it.l;
     el.appendChild(lab);
     if (it.k) {
       const k = document.createElement('span');
@@ -491,6 +505,9 @@ window.chrome.webview.addEventListener('message', (e) => {
     const rad = Math.round((typeof msg.radius === 'number' ? msg.radius : 10) * (msg.squircle ? 1.6 : 1));
     document.documentElement.style.setProperty('--radius', rad + 'px');
     document.documentElement.style.setProperty('--r-menu', (rad > 0 ? rad + 2 : 0) + 'px');
+    // A menu of a set width (the downloads popup: a part of the screen, whatever the names).
+    if (msg.fixw > 0) m.style.width = m.style.minWidth = m.style.maxWidth = msg.fixw + 'px';
+    else m.style.width = '';
     stack = [{ title: '', items: msg.items }];
     open = true;
     render();
