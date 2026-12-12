@@ -89,7 +89,7 @@ object PageTools {
             try {
                 sm.requestPinShortcut(info, null)
             } catch (e: Exception) {
-                Popup.message("Add to home screen", "Could not add it: ${e.message}")
+                Popup.message("Add to home screen", I18n.f("Could not add it: {}", e.message))
             }
         }
     }
@@ -147,7 +147,7 @@ object PageTools {
         try {
             MainActivity.act.startActivity(i)
         } catch (_: Exception) {
-            Popup.message("Open in app", "No app on this phone opens ${U.siteOf(t.url)} links.")
+            Popup.message("Open in app", I18n.f("No app on this phone opens {} links.", U.siteOf(t.url)))
         }
     }
 
@@ -168,7 +168,7 @@ object PageTools {
             Item(3, "Desktop site").checked(t.desktop),
             Item(4, "Keep this tab awake").checked(t.keepAwake),
         )
-        perms.forEach { (k, v) -> items.add(Item(0, "${k.substringAfterLast('|').replaceFirstChar { it.uppercase() }}: ${if (v) "allowed" else "blocked"}").enabled(false)) }
+        perms.forEach { (k, v) -> items.add(Item(0, I18n.f(if (v) "{}: allowed" else "{}: blocked", I18n.t(k.substringAfterLast('|').replaceFirstChar { it.uppercase() }))).enabled(false)) }
         if (perms.isNotEmpty()) items.add(Item(5, "Reset permissions (ask again)"))
         items.add(Item(6, "Delete this site's data (storage, cookies)"))
         Popup.show("siteinfo", items, MainActivity.act.stage.width / 2f, 0f, center = true) { id ->

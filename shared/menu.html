@@ -354,20 +354,29 @@ function report() {
   // Exact size of the bordered box: the window is cut to it (no extra strip).
   // Measured at natural size (the window may still have the previous menu's
   // size, and a squeezed menu would add a scrollbar's width).
-  m.style.maxHeight = 'none';
-  const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.maxHeight = '';
+  const [w, h] = natural();
+  // A menu taller than the screen scrolls, and its scrollbar makes the box wider by
+  // its width: the window adds it then, or the box's right side (outline) is cut off.
+  m.style.overflowY = 'scroll';
+  const sb = Math.max(0, m.getBoundingClientRect().width - w);
+  m.style.overflowY = '';
   lastW = w; lastH = h;
-  post({ cmd: 'size', w, h });
+  post({ cmd: 'size', w, h, sb });
+}
+// Not rounded (offsetWidth may round down, and the window then cuts the outline):
+// the window is rounded up to whole pixels.
+function natural() {
+  m.style.maxHeight = 'none';
+  const r = m.getBoundingClientRect();
+  m.style.maxHeight = '';
+  return [r.width, r.height];
 }
 // The size can change after it was reported (the interface language translates the
 // texts a moment later, a picture loads...): the window follows, so it never shows an
 // empty strip next to the menu.
 var lastW = 0, lastH = 0;
 function recheck() {
-  m.style.maxHeight = 'none';
-  const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.maxHeight = '';
+  const [w, h] = natural();
   if (w && (w !== lastW || h !== lastH)) report();
 }
 new MutationObserver(() => setTimeout(recheck, 0)).observe(document.documentElement, { subtree: true, childList: true, characterData: true });

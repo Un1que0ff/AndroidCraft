@@ -47,7 +47,7 @@ object Backup {
                     U.ui { Popup.message("Backup failed", e.message ?: "") }
                     return@bg
                 }
-                U.ui { Popup.message("Backup ready", "$n files saved in $name.") }
+                U.ui { Popup.message("Backup ready", I18n.f("{} files saved in {}.", n, name)) }
             }
         }
     }
@@ -121,7 +121,7 @@ object Backup {
                 }
             }
             val n = Saved.addImported(nodes)
-            Popup.message("Import bookmarks", if (n == 0) "No new bookmarks found in this file." else "$n bookmarks imported. They are in ≡ -> Bookmarks.")
+            Popup.message("Import bookmarks", if (n == 0) "No new bookmarks found in this file." else I18n.f("{} bookmarks imported. They are in ≡ -> Bookmarks.", n))
         }
     }
 

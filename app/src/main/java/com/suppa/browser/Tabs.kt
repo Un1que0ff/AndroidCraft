@@ -927,7 +927,7 @@ object Tabs {
         popupAskedAt = now
         val site = U.siteOf(t.url)
         if (site.isEmpty()) return
-        Popup.dialog("Pop-up blocked", "$site tried to open a new tab by itself.", listOf("OK", "Always allow on $site")) { i ->
+        Popup.dialog("Pop-up blocked", I18n.f("{} tried to open a new tab by itself.", site), listOf("OK", I18n.f("Always allow on {}", site))) { i ->
             if (i == 1 && site !in Prefs.popupAllow) {
                 Prefs.popupAllow.add(site)
                 Prefs.save()

@@ -198,6 +198,37 @@
   const baseApply = applyRows;
   applyRows = function () { baseApply(); report(); };
 
+  // ---- where the buttons are, for the browser: a tap on one works at once ----
+  // All of an app's web views share one engine thread, so while a heavy page loads (or runs
+  // a long script) this bar's own script has to wait for it. The browser answers a tap on
+  // these buttons itself, from the places given here, without waiting.
+  const NATIVE = ['back', 'fwd', 'reload', 'home', 'star', 'dl', 'menu', 'tabsbtn', 'lock'];
+  let lastBtns = '', btnT = 0;
+  function reportButtons() {
+    btnT = 0;
+    const list = [];
+    // Typing an address or finding in the page: the row is a text field, nothing to answer.
+    if (document.activeElement !== addrEl && !document.body.classList.contains('finding')) {
+      for (const id of NATIVE) {
+        const b = $(id);
+        if (!b || b.hidden) continue;
+        const r = b.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || getComputedStyle(b).visibility === 'hidden') continue;
+        list.push({ id, x: r.left, y: r.top, w: r.width, h: r.height });
+      }
+    }
+    const key = JSON.stringify(list);
+    if (key === lastBtns) return;
+    lastBtns = key;
+    post({ cmd: 'buttons', list });
+  }
+  const laterButtons = () => { if (!btnT) btnT = setTimeout(reportButtons, 50); };
+  new ResizeObserver(laterButtons).observe(row2);
+  new MutationObserver(laterButtons).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden', 'style'] });
+  addrEl.addEventListener('focus', laterButtons);
+  addrEl.addEventListener('blur', laterButtons);
+  window.addEventListener('resize', laterButtons);
+
   // The interface scale (Settings -> Appearance) is the page zoom of the bar.
   function setScale(s) {
     let vp = document.querySelector('meta[name=viewport]');
@@ -213,6 +244,8 @@
       swipeOn = m.swipe !== false;
       lastHole = '';
       report();
+      lastBtns = '';
+      laterButtons();
     } else if (m.type === 'sync') {
       tb.querySelector('.count').textContent = m.count > 99 ? '∞' : String(m.count || 0);
       tb.title = (m.count || 0) + (m.inc ? ' incognito tabs' : ' tabs');

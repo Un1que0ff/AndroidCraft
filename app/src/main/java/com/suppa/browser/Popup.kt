@@ -202,15 +202,17 @@ object Popup {
     /** A choice's code is running: popups it opens are shown. */
     private var picking = false
 
-    private fun place(wCss: Double, hCss: Double) {
+    /** [sb]: the menu's scrollbar width, added when the menu is taller than the room and scrolls. */
+    private fun place(wCss: Double, hCss: Double, sb: Double) {
         val f = Bridge.scale() * U.density()
         val m = U.dp(8f)
         val sw = stage.width - stage.paddingLeft - stage.paddingRight
         // Above the navigation bar and the keyboard (the stage itself goes behind them).
         val sh = stage.height - stage.paddingTop - stage.paddingBottom - MainActivity.act.bottomInset()
         // Rounded up: a pixel short would give the menu a scrollbar.
-        val w = Math.ceil(wCss * f).toInt().coerceAtMost(sw - 2 * m)
         val h = Math.ceil(hCss * f).toInt().coerceAtMost(sh - 2 * m)
+        val scrolls = Math.ceil(hCss * f) > sh - 2 * m
+        val w = Math.ceil((wCss + if (scrolls) sb else 0.0) * f).toInt().coerceAtMost(sw - 2 * m)
         var x: Float
         var y: Float
         if (center) {
@@ -253,7 +255,7 @@ object Popup {
                 queued?.let { Bridge.send(view, it) }
                 queued = null
             }
-            "size" -> if (onPick != null) place(v.optDouble("w"), v.optDouble("h"))
+            "size" -> if (onPick != null) place(v.optDouble("w"), v.optDouble("h"), v.optDouble("sb", 0.0))
             "pick" -> finish(v.optLong("id"))
             "close" -> finish(null)
             "reorder" -> onReorder?.invoke(v.optInt("from"), v.optInt("to"))

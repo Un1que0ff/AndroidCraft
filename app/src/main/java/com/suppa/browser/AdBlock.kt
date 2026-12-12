@@ -498,11 +498,50 @@ object AdBlock {
 
     // ---- element hiding ------------------------------------------------------------------
 
-    private fun css(sels: List<String>): String {
+    /**
+     * The style sheet for hiding rules. Plain selector lists, never one big :is(...):
+     * the engine files a plain selector under its class / id / tag and checks an element
+     * only against the few that can match, but a long :is() is checked against every
+     * element at every style update (thousands of rules: whole seconds on a phone while a
+     * page loads, and the bar, which shares that work, stops answering).
+     * One selector the engine doesn't understand drops its whole list, so the lists only
+     * hold selectors that are surely valid (the plain kind: tag, #id, .class, [attr]);
+     * any other one gets a rule of its own.
+     */
+    private fun css(sels: List<String>, decl: String = "display:none!important"): String {
         if (sels.isEmpty()) return ""
-        // :is() skips a selector it doesn't understand instead of dropping the whole rule.
-        return sels.chunked(400).joinToString("\n") { ":is(" + it.joinToString(",") + "){display:none!important}" }
+        val (plain, other) = sels.partition { SAFE_SEL.matches(it) }
+        val sb = StringBuilder()
+        plain.chunked(400).forEach { sb.append(it.joinToString(",")).append('{').append(decl).append("}\n") }
+        // (Never one that could spill into the next rules: braces, a comment, an open bracket or quote.)
+        other.filter { balanced(it) }.forEach { sb.append(it).append('{').append(decl).append("}\n") }
+        return sb.toString().trimEnd()
     }
+
+    private fun balanced(sel: String): Boolean {
+        if ('{' in sel || '}' in sel || "/*" in sel || '\n' in sel || sel.endsWith('\\')) return false
+        val open = ArrayList<Char>()
+        var quote = ' '
+        var i = 0
+        while (i < sel.length) {
+            val c = sel[i]
+            when {
+                c == '\\' -> i++
+                quote != ' ' -> if (c == quote) quote = ' '
+                c == '"' || c == '\'' -> quote = c
+                c == '(' || c == '[' -> open.add(c)
+                c == ')' -> if (open.lastOrNull() == '(') open.removeAt(open.size - 1) else return false
+                c == ']' -> if (open.lastOrNull() == '[') open.removeAt(open.size - 1) else return false
+            }
+            i++
+        }
+        return open.isEmpty() && quote == ' '
+    }
+
+    private const val IDENT = """(?:-?[_a-zA-Z][_a-zA-Z0-9-]*|--[_a-zA-Z0-9-]*)"""
+    private const val ATTR = """\[\s*$IDENT\s*(?:[~|^$*]?=\s*(?:"[^"\\\n]*"|'[^'\\\n]*'|$IDENT)\s*(?:[iIsS]\s*)?)?\]"""
+    private const val COMPOUND = """(?:(?:$IDENT|\*)(?:#$IDENT|\.$IDENT|$ATTR)*|(?:#$IDENT|\.$IDENT|$ATTR)+)"""
+    private val SAFE_SEL = Regex("""$COMPOUND(?:\s*[>+~]\s*$COMPOUND|\s+$COMPOUND)*""")
 
     /** Hiding rules for every site (added by the page script at document start). */
     fun genericCss(): String = engine?.genericCss ?: ""
@@ -527,7 +566,7 @@ object AdBlock {
         out.removeAll(except)
         var css = css(out.toList())
         // Generic rules turned off on this site.
-        if (except.any { it in e.generic }) css += "\n" + except.filter { it in e.generic }.chunked(400).joinToString("\n") { ":is(" + it.joinToString(",") + "){display:revert!important}" }
+        if (except.any { it in e.generic }) css += "\n" + css(except.filter { it in e.generic }, "display:revert!important")
         return css
     }
 }

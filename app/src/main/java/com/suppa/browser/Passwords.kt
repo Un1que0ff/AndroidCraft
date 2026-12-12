@@ -258,7 +258,7 @@ object Passwords {
                 n++
             }
             save()
-            Popup.message("Import passwords", "$n passwords imported. You can now delete the .csv file: it holds them as plain text.")
+            Popup.message("Import passwords", I18n.f("{} passwords imported. You can now delete the .csv file: it holds them as plain text.", n))
             PagesHost.broadcast()
         }
     }
@@ -272,7 +272,7 @@ object Passwords {
                 val sb = StringBuilder("name,url,username,password\n")
                 for (e in items()) sb.append(listOf(U.siteOf(e.realm), e.url.ifEmpty { e.realm }, e.user, decrypt(e.enc) ?: "").joinToString(",") { q(it) }).append('\n')
                 U.ctx.contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
-                Popup.message("Export passwords", "${items().size} passwords exported. The file holds them as plain text - keep it safe.")
+                Popup.message("Export passwords", I18n.f("{} passwords exported. The file holds them as plain text - keep it safe.", items().size))
             }
         }
     }

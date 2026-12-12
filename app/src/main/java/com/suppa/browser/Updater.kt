@@ -57,7 +57,7 @@ object Updater {
                     (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }
                 }
                 if (!U.newer(tag, U.version())) {
-                    if (manual) Popup.message("AndroidCraft is up to date", "You have the newest version, ${U.version()}.")
+                    if (manual) Popup.message("AndroidCraft is up to date", I18n.f("You have the newest version, {}.", U.version()))
                     return@ui
                 }
                 pending = Release(tag, apk?.optString("browser_download_url") ?: "", apk?.optString("name") ?: "")
@@ -111,7 +111,7 @@ object Updater {
         }
         installing = true
         installingAt = System.currentTimeMillis()
-        Popup.message("Downloading the update", "AndroidCraft downloads $name and then asks Android to install it.")
+        Popup.message("Downloading the update", I18n.f("AndroidCraft downloads {} and then asks Android to install it.", name))
         try {
             // An older download of the same file would make Android save this one under another name.
             act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.let { File(it, name).delete() }
@@ -160,7 +160,7 @@ object Updater {
             U.log("update install: $e")
             U.ui {
                 installing = false
-                Popup.dialog("Update failed", "Android did not take the update (${e.message ?: e.javaClass.simpleName}). You can download it from the releases page.",
+                Popup.dialog("Update failed", I18n.f("Android did not take the update ({}). You can download it from the releases page.", e.message ?: e.javaClass.simpleName),
                     listOf("Open the download page", "Cancel")) { if (it == 0) Tabs.newTab(PAGE) }
             }
         }
@@ -184,9 +184,9 @@ object Updater {
                         val msg = i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
                         U.log("update install status $status: $msg")
                         if (status != android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED) {
-                            Popup.dialog("Update failed", "Android could not install the update. $msg".trim() +
+                            Popup.dialog("Update failed", (I18n.t("Android could not install the update.") + " " + msg).trim() +
                                 if (status == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || status == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
-                                    "\nThe update is signed with another key: back up (≡ -> Backup and import), uninstall AndroidCraft and install the new version from the releases page." else "",
+                                    "\n" + I18n.t("The update is signed with another key: back up (≡ -> Backup and import), uninstall AndroidCraft and install the new version from the releases page.") else "",
                                 listOf("Open the download page", "Cancel")) { if (it == 0) Tabs.newTab(PAGE) }
                         }
                     }

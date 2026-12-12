@@ -40,7 +40,7 @@ object Menus {
             Item(3, "New tab").glyph("newtab"),
             Item(4, "New incognito tab").glyph("incognito"),
             Item(5, "Reopen closed tab").glyph("reopen").enabled(Tabs.hasClosed()),
-            Item(6, "Tabs (${Tabs.tabs.size})").glyph("grid"),
+            Item(6, I18n.f("Tabs ({})", Tabs.tabs.size)).glyph("grid"),
             Item(69, "Close duplicate tabs").glyph("grid").key(if (dups > 0) "$dups" else "").enabled(dups > 0),
             Item.sep(),
             Item(7, "Bookmarks").glyph("bookmark"),
@@ -77,7 +77,7 @@ object Menus {
             Item(12, "Desktop site").glyph("desktop").checked(t?.desktop == true),
             Item(13, "Full screen").glyph("fullscreen"),
             Item.sep(),
-            Item.sub("Ad blocker - ${t?.blocked ?: 0} blocked", adblockItems()).glyph("shield"),
+            Item.sub(I18n.f("Ad blocker - {} blocked", t?.blocked ?: 0), adblockItems()).glyph("shield"),
             Item.sep(),
             Item.sub(
                 "Look and toolbar",
@@ -214,7 +214,7 @@ object Menus {
             Item.sep(),
             Item(50, "Ad blocker enabled").glyph("shield").checked(Prefs.adblock),
         )
-        if (host.isNotEmpty() && !host.startsWith("suppa.")) items.add(Item(51, "Allow ads on ${host.removePrefix("www.")}").glyph("globe").checked(Prefs.isAllowed(host)))
+        if (host.isNotEmpty() && !host.startsWith("suppa.")) items.add(Item(51, I18n.f("Allow ads on {}", host.removePrefix("www."))).glyph("globe").checked(Prefs.isAllowed(host)))
         items.add(Item.sep())
         items.add(Item(52, "Update filter lists now").glyph("update"))
         items.add(Item(53, "My filter rules (scripts/filters)").glyph("folder"))

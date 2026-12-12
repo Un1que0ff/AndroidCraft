@@ -1,5 +1,7 @@
 package com.suppa.browser
 
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.webkit.WebView
 import org.json.JSONObject
 
@@ -34,6 +36,7 @@ object Bar {
                 // A (re)loaded bar knows nothing yet.
                 lastSync = ""
                 lastProgress = -1
+                buttons = emptyList()
                 U.log("startup: bar ready at ${System.currentTimeMillis() - U.startedAt} ms")
                 pushTheme()
                 sync()
@@ -83,6 +86,12 @@ object Bar {
             "site_info" -> Commands.run("site_info")
             "hole" -> MainActivity.act.setHole(px(n("top")), px(n("bottom")))
             "find" -> Find.onMessage(v)
+            "buttons" -> {
+                val a = v.optJSONArray("list")
+                buttons = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->
+                    a.optJSONObject(i)?.let { Btn(it.optString("id"), it.optDouble("x"), it.optDouble("y"), it.optDouble("w"), it.optDouble("h")) }
+                }
+            }
         }
     }
 
@@ -138,6 +147,76 @@ object Bar {
         if (msg == lastSync) return
         lastSync = msg
         post(msg)
+    }
+
+    // ---- taps on the bar's buttons, answered here ----
+    // All of the app's web views share one engine thread: while a page loads or runs a long
+    // script, the bar's own script waits for it, and so would a tap. The bar tells where its
+    // buttons are ("buttons"); a tap on one is done here at once, and the bar's web view is
+    // told the touch was cancelled (it still shows the press, and does not do it twice).
+
+    private class Btn(val id: String, val x: Double, val y: Double, val w: Double, val h: Double)
+
+    private var buttons = emptyList<Btn>()
+    private var downBtn: Btn? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+
+    /** Called once the bar's view is made. */
+    fun initTouch() {
+        val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+        view.setOnTouchListener { _, e -> onTouch(e, slop) }
+    }
+
+    private fun hit(x: Float, y: Float): Btn? {
+        val f = Bridge.scale() * U.density()
+        val cx = x / f
+        val cy = y / f
+        return buttons.firstOrNull { cx >= it.x && cx < it.x + it.w && cy >= it.y && cy < it.y + it.h }
+    }
+
+    private fun onTouch(e: MotionEvent, slop: Int): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downBtn = hit(e.x, e.y)
+                downX = e.x
+                downY = e.y
+                downAt = e.eventTime
+            }
+            MotionEvent.ACTION_MOVE -> if (downBtn != null && (Math.abs(e.x - downX) > slop || Math.abs(e.y - downY) > slop)) downBtn = null
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> downBtn = null
+            MotionEvent.ACTION_UP -> {
+                val b = downBtn ?: return false
+                downBtn = null
+                // A long press is the bar's own (the tabs button's menu): not a tap.
+                if (e.eventTime - downAt >= ViewConfiguration.getLongPressTimeout() || hit(e.x, e.y) !== b) return false
+                val c = MotionEvent.obtain(e)
+                c.action = MotionEvent.ACTION_CANCEL
+                view.onTouchEvent(c)
+                c.recycle()
+                press(b)
+                return true
+            }
+        }
+        return false
+    }
+
+    /** What the bar's own script does on a click of that button (ui.js, mobile.js). */
+    private fun press(b: Btn) {
+        val x = px(b.x + b.w)
+        val y = px(b.y + b.h + 4)
+        when (b.id) {
+            "back" -> Commands.run("back")
+            "fwd" -> Commands.run("forward")
+            "reload" -> Commands.run("reload")
+            "home" -> Commands.run("home")
+            "star" -> Saved.toggleActive()
+            "dl" -> Downloads.menu(x, y)
+            "menu" -> Menus.main(x, y)
+            "tabsbtn" -> Switcher.open()
+            "lock" -> Commands.run("site_info")
+        }
     }
 
     private var lastSync = ""

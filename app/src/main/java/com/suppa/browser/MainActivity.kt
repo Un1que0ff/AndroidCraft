@@ -84,6 +84,7 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
         }
         Bar.view = bar
+        Bar.initTouch()
         Bridge.attach(bar) { _, _, text -> Bar.onMessage(text) }
         stage.addView(bar, FrameLayout.LayoutParams(-1, -1))
 
