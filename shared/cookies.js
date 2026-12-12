@@ -45,6 +45,15 @@
   // Only buttons inside something that looks like a cookie notice.
   var CONTEXT = /cookie|consent|gdpr|privacy|privacidad|datenschutz|confidentialit|slapuk|privatum|cmp|tracking/i;
 
+  // "Confirm selected" / "Save my choices": with only the necessary kinds ticked, it gives no
+  // consent (banners with no "Reject" button, like "Patvirtinti pažymėtus").
+  var SAVE_WORDS = /^((confirm|save|accept|allow|submit|apply)( my| the| current)? (choices?|selection|selected|preferences|settings|consent)|allow selection|accept selected|save and (close|exit)|patvirtinti (pažymėtus|pasirinktus|pasirinkimą|pasirinkimus)|išsaugoti( pasirinkimą| pasirinkimus| nustatymus)?|leisti pasirinktus|auswahl (bestätigen|speichern|erlauben|akzeptieren)|einstellungen speichern|speichern|(enregistrer|confirmer|valider)( mes| les)? (choix|paramètres|préférences|sélection)|guardar( preferencias| configuración| selección| cambios)?|(salva|conferma)( le)? (preferenze|scelte|selezione)|сохранить( настройки| выбор)?|подтвердить( выбор| выбранное| выбранные)?|(zapisz|potwierdź)( ustawienia| wybór| zaznaczone)?|(keuze|voorkeuren|instellingen) opslaan|opslaan|(spara|bekräfta)( val| mina val| inställningar)?|tallenna( valinnat| asetukset)?|(salvar|confirmar)( preferências| escolhas| seleção)?|(uložit|potvrdit)( nastavení| výběr)?|seçimleri (kaydet|onayla)|kaydet)$/i;
+  // Kinds of cookies a banner's boxes name (one of them must, or the boxes are not a cookie choice).
+  var KINDS = /cookie|slapuk|necess|essential|required|strictly|technic|tecnic|būtin|statist|analyt|analít|marketing|rinkodar|reklam|advertis|publicit|personali|performance|preferen|function|funkc|social|targeting|tracking|werbung|notwendig|erforderlich|mesure|estad|необходим|маркет|аналит|статист|niezbędn|noodzakelijk|nödvändig|välttämät|necessári|nezbytn|zorunlu|pazarlama|istatistik/i;
+  var NECESSARY = /necess|essential|required|strictly|technic|tecnic|būtin|privalom|notwendig|erforderlich|essenziell|nécessaire|essentiel|necesari|esencial|imprescindib|necessar|необходим|обязательн|технич|niezbędn|noodzakelijk|nödvändig|välttämät|necessári|nezbytn|zorunlu|gerekli/i;
+  var NOT_NECESSARY = /non[- ]?(necess|essential)|not (strictly )?necess|unnecess|nebūtin|nicht (notwendig|erforderlich)|non nécessaire|no necesari|non necessar|необязательн|nieniezbędn|niet noodzakelijk/i;
+  var TOGGLES = 'input[type="checkbox"], [role="switch"], [role="checkbox"]';
+
   var done = false;
   var started = Date.now();
 
@@ -69,6 +78,48 @@
     return r.width > 0 && r.height > 0;
   }
 
+  // On top of the page (fixed or sticky, or a dialog): a banner, not a settings form of the site.
+  function onTop(el) {
+    for (var n = el, i = 0; n && n.nodeType === 1 && n !== document.documentElement && i < 15; n = n.parentElement, i++) {
+      if (n.tagName === 'DIALOG' || n.getAttribute('role') === 'dialog' || n.getAttribute('aria-modal') === 'true') return true;
+      var p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky') return true;
+    }
+    return false;
+  }
+  function labelOf(el) {
+    var t = (el.id || '') + ' ' + (el.getAttribute('name') || '') + ' ' + (el.getAttribute('aria-label') || '');
+    if (el.labels) for (var i = 0; i < el.labels.length; i++) t += ' ' + el.labels[i].textContent;
+    var l = el.closest('label');
+    if (l) t += ' ' + l.textContent;
+    // (Its parent's text only if it holds no other box: else it names the other kinds too.)
+    else if (el.parentElement && el.parentElement.querySelectorAll(TOGGLES).length === 1) t += ' ' + el.parentElement.textContent.slice(0, 200);
+    else if (el.nextElementSibling) t += ' ' + el.nextElementSibling.textContent.slice(0, 200);
+    return t;
+  }
+  function isOn(el) { return el.getAttribute('role') && el.tagName !== 'INPUT' ? el.getAttribute('aria-checked') === 'true' : el.checked; }
+  function locked(el) { return el.disabled || el.getAttribute('aria-disabled') === 'true'; }
+  function optional(el) { var t = labelOf(el); return NOT_NECESSARY.test(t) || !NECESSARY.test(t); }
+
+  // Every kind but the necessary ones unticked, then "Confirm selected". False: not a cookie
+  // choice, or a box would not untick (no consent is given then).
+  function saveNecessary(btn) {
+    if (!onTop(btn)) return false;
+    var c = null;
+    for (var n = btn.parentElement, i = 0; n && n !== document.body && i < 10; n = n.parentElement, i++) {
+      c = n.querySelectorAll(TOGGLES);
+      if (c.length) break;
+    }
+    if (!c || !c.length) return false;
+    var kinds = false;
+    for (var k = 0; k < c.length; k++) if (KINDS.test(labelOf(c[k]))) kinds = true;
+    if (!kinds) return false;
+    for (var j = 0; j < c.length; j++) if (isOn(c[j]) && !locked(c[j]) && optional(c[j])) try { c[j].click(); } catch (e) {}
+    for (var m = 0; m < c.length; m++) if (isOn(c[m]) && !locked(c[m]) && optional(c[m])) return false;
+    click(btn);
+    return true;
+  }
+
   function scan() {
     if (done || !document.body) return;
     var sels = MODE === 'all' ? SELECTORS : REJECT_SELECTORS;
@@ -78,7 +129,7 @@
       if (el && shown(el)) { click(el); return; }
     }
     var cands = document.querySelectorAll('button, [role="button"], a[href="#"], a:not([href]), input[type="button"], input[type="submit"]');
-    var bannerButton = null;
+    var bannerButton = null, saveButton = null;
     for (var j = 0; j < cands.length && j < 400; j++) {
       var b = cands[j];
       var text = clean(b.value || b.textContent || b.getAttribute('aria-label'));
@@ -89,7 +140,10 @@
         return;
       }
       if (!bannerButton && WORDS.test(text) && inContext(b) && shown(b)) bannerButton = b;
+      if (MODE === 'necessary' && !saveButton && SAVE_WORDS.test(text) && inContext(b) && shown(b)) saveButton = b;
     }
+    // No "Reject" button: only the necessary kinds ticked, then "Confirm selected".
+    if (saveButton && saveNecessary(saveButton)) return;
     // Only necessary, but the banner has just "Accept": its × (no consent given).
     if (MODE === 'necessary' && bannerButton && ++closeTries >= 2) {
       var box = bannerButton.closest('[role="dialog"],dialog,[aria-modal="true"],aside,div');
