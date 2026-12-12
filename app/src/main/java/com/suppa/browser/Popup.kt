@@ -257,7 +257,6 @@ object Popup {
             "pick" -> finish(v.optLong("id"))
             "close" -> finish(null)
             "reorder" -> onReorder?.invoke(v.optInt("from"), v.optInt("to"))
-            "drag_out" -> {}
         }
     }
 

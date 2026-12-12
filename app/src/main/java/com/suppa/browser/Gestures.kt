@@ -132,10 +132,6 @@ object Gestures {
     private var dragEndAt = 0L
     private var lastRawY = 0f
     lateinit var indicator: PullIndicator
-    /** When the page last scrolled by itself or by your finger (not by AndroidCraft). */
-    var lastScrollAt = 0L
-    /** The page is still moving after you let go (a fling). */
-    fun settling() = !touching && android.os.SystemClock.uptimeMillis() - lastScrollAt < 90
 
     private fun slop() = ViewConfiguration.get(MainActivity.act).scaledTouchSlop
 
@@ -296,12 +292,8 @@ object Gestures {
         val fx = e.rawX - downRawX
         if (abs(fy) < U.dp(24f) || abs(fy) < 1.5f * abs(fx)) return
         val canScroll = v.canScrollVertically(1) || v.canScrollVertically(-1)
-        // A long swipe that moved nothing: what the page is made of goes to the log (once per
-        // page), to find out why a site can't be scrolled.
-        if (abs(fy) > U.dp(80f) && scrollSum == 0) scrollReport(v, e.x, e.y)
         if (fy < 0) {
-            // The page scrolled down, or it can't scroll at all (the bar is the only thing to move).
-            // The page scrolled down, it is at its end, or it can't scroll at all.
+            // The page scrolled down, it is at its end, or it can't scroll at all (the bar is the only thing to move).
             if (scrollSum > 0 || (!v.canScrollVertically(1) && vetoAt < downAt) || (!canScroll && vetoAt < downAt)) { U.log("bar: hide (swipe fy=$fy scrolled=$scrollSum)"); act.hideBar() }
         } else {
             // At the top a swipe down always brings it back, even on pages that keep their touches
@@ -313,7 +305,6 @@ object Gestures {
     /** The page scrolled: the bar waits while your finger is down; a fling far enough one way moves it. */
     fun onScroll(v: WebView, y: Int, dy: Int) {
         if (Tabs.activeView() !== v || dy == 0) return
-        lastScrollAt = android.os.SystemClock.uptimeMillis()
         val act = MainActivity.act
         if (touching) { scrollSum += dy; return }
         // At the top of the page (scrolled up to it, not just after the bar followed your finger:
@@ -326,24 +317,6 @@ object Gestures {
         val need = U.dp(48f)
         if (flingSum > need && act.barShown()) act.hideBar()
         // (A fling never brings the bar back: only a swipe down does, or the top of the page.)
-    }
-
-    fun isTouching() = touching
-
-    private var reportedUrl = ""
-
-    private fun scrollReport(v: WebView, x: Float, y: Float) {
-        val url = v.url ?: return
-        if (url == reportedUrl || !url.startsWith("http")) return
-        reportedUrl = url
-        @Suppress("DEPRECATION") val f = v.scale.takeIf { it > 0f } ?: U.density()
-        val js = """(function(x,y){try{var o=[],d=document,se=d.scrollingElement||d.documentElement,cs=function(e){return getComputedStyle(e)};
-o.push('vp '+innerWidth+'x'+innerHeight+' vv '+(window.visualViewport?Math.round(visualViewport.height):'-')+' doc '+se.scrollHeight+' top '+se.scrollTop+' frames '+d.querySelectorAll('iframe,frame').length);
-var m=d.querySelector('meta[name=viewport]');o.push('meta '+(m?m.content:'-'));
-['documentElement','body'].forEach(function(k){var e=d[k];if(e){var c=cs(e);o.push(k+' h '+e.clientHeight+'/'+e.scrollHeight+' ov '+c.overflowY+' pos '+c.position+' ta '+c.touchAction+' ob '+c.overscrollBehaviorY);}});
-var el=d.elementFromPoint(x,y),n=0;while(el&&n<14){var c=cs(el);if(el.scrollHeight>el.clientHeight+2||c.overflowY!=='visible'||c.position==='fixed'||c.touchAction!=='auto'){o.push((el.tagName+'.'+String(el.className||'').slice(0,30))+' h '+el.clientHeight+'/'+el.scrollHeight+' st '+el.scrollTop+' ov '+c.overflowY+' pos '+c.position+' ta '+c.touchAction+' pe '+c.pointerEvents);}el=el.parentElement;n++;}
-return o.join(' | ');}catch(e){return 'err '+e;}})(${(x / f).toInt()},${(y / f).toInt()})"""
-        v.evaluateJavascript(js) { r -> U.log("scroll check ${U.siteOf(url)}: ${r?.trim('"')?.take(1500)}") }
     }
 
     /** The tabs screen opens: the reload circle (drawn above the screens) goes at once. */

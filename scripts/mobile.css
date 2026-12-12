@@ -1,9 +1,6 @@
 /* AndroidCraft - the phone parts of the bar, on top of ui.css.
    Edit, then press "Update" in the browser. */
 
-/* No tab row and no window: the tabs are in their own screen (the tabs button). */
-#row1, #winctl, .grip, .sizer, .col .sz-col { display: none !important; }
-#hole { outline: none; }
 html, body { font-size: 11pt; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:hover { background: var(--btn); }
 #star:hover { background: transparent; color: var(--muted); }
@@ -26,7 +23,7 @@ button.nav:disabled { background: transparent; opacity: .4; }
 }
 /* Typing an address: the field gets the whole row. */
 body.addr-focus #home, body.addr-focus #tabsbtn, body.addr-focus #menu, body.addr-focus #dl,
-body.addr-focus #exts, body.addr-focus #back, body.addr-focus #fwd, body.addr-focus #reload { display: none; }
+body.addr-focus #back, body.addr-focus #fwd, body.addr-focus #reload { display: none; }
 
 /* Tabs button: a square with the number of tabs (like Chrome). */
 #tabsbtn .count {

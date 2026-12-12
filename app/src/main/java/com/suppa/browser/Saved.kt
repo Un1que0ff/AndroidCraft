@@ -219,17 +219,13 @@ object Saved {
     }
 
     /** Messages from the bookmarks row of the bar (ui.js), when it is turned on. */
-    fun onBarMessage(cmd: String, v: JSONObject, x: Float, y: Float) {
+    fun onBarMessage(cmd: String, v: JSONObject) {
         val path = v.optJSONArray("path")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList()
         when (cmd) {
             "saved_open" -> getLink(path)?.let { Tabs.openUrl(it.url, v.optString("how", "same")) }
             "saved_folder" -> Menus.bookmarks()
             "saved_menu" -> Menus.bookmarks()
             "saved_move" -> moveItem(path, v.optString("kind", "before"), v.optInt("target"))
-            "saved_rename" -> {
-                val t = v.optString("title").trim()
-                if (t.isNotEmpty()) rename(path, t) else sync()
-            }
         }
     }
 }

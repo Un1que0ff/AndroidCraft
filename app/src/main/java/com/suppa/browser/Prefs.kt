@@ -12,7 +12,7 @@ object Prefs {
         "Brave Search" to "https://search.brave.com/search",
     )
     const val DEFAULT_HOME = "https://www.google.com/"
-    val COLOR_NAMES = listOf("bg", "panel", "field", "btn", "btn-hover", "tab", "tab-fg", "fg", "muted", "border", "incognito")
+    val COLOR_NAMES = listOf("bg", "panel", "field", "btn", "btn-hover", "fg", "muted", "border", "incognito")
 
     // (min, default, max). The phone rows are a bit taller than on a PC (fingers).
     val ROW_NAV = Triple(40, 52, 80)
@@ -47,7 +47,6 @@ object Prefs {
     var savedPos = "top"
     var tint = "#ff0000"
     var tintAmount = 0
-    var tabCorners = "auto"
     var cornerShape = "round"
     var iconPack = "line"
     var rowOrder = mutableListOf("tabs", "nav", "saved")
@@ -187,13 +186,13 @@ object Prefs {
     }
 
     private val PALETTES = mapOf(
-        //          bg        panel     field     btn       btn-hover tab       tab-fg    fg        muted     border    incognito
-        "dark" to longArrayOf(0x161616, 0x1f1f1f, 0x272727, 0x2e2e2e, 0x3b3b3b, 0x2e2e2e, 0x8e8e8e, 0xececec, 0x8e8e8e, 0x383838, 0x5b4a86),
+        //          bg        panel     field     btn       btn-hover fg        muted     border    incognito
+        "dark" to longArrayOf(0x161616, 0x1f1f1f, 0x272727, 0x2e2e2e, 0x3b3b3b, 0xececec, 0x8e8e8e, 0x383838, 0x5b4a86),
         // OLED: pure black everywhere (black pixels are off on OLED screens), thin borders.
-        "oled" to longArrayOf(0x000000, 0x000000, 0x0e0e0e, 0x151515, 0x242424, 0x151515, 0x8a8a8a, 0xf2f2f2, 0x8a8a8a, 0x242424, 0x3a2f5a),
-        "darker" to longArrayOf(0x000000, 0x0c0c0c, 0x161616, 0x1c1c1c, 0x2a2a2a, 0x1c1c1c, 0x8a8a8a, 0xf2f2f2, 0x8a8a8a, 0x262626, 0x463a6e),
-        "light" to longArrayOf(0xf2f2f2, 0xffffff, 0xffffff, 0xe5e5e5, 0xd8d8d8, 0xe5e5e5, 0x6b6b6b, 0x1c1c1c, 0x6b6b6b, 0xd0d0d0, 0x6f5aa8),
-        "lighter" to longArrayOf(0xf8f8f8, 0xffffff, 0xf6f6f6, 0xf0f0f0, 0xe6e6e6, 0xececec, 0x707070, 0x111111, 0x707070, 0xe2e2e2, 0x7c66c2),
+        "oled" to longArrayOf(0x000000, 0x000000, 0x0e0e0e, 0x151515, 0x242424, 0xf2f2f2, 0x8a8a8a, 0x242424, 0x3a2f5a),
+        "darker" to longArrayOf(0x000000, 0x0c0c0c, 0x161616, 0x1c1c1c, 0x2a2a2a, 0xf2f2f2, 0x8a8a8a, 0x262626, 0x463a6e),
+        "light" to longArrayOf(0xf2f2f2, 0xffffff, 0xffffff, 0xe5e5e5, 0xd8d8d8, 0x1c1c1c, 0x6b6b6b, 0xd0d0d0, 0x6f5aa8),
+        "lighter" to longArrayOf(0xf8f8f8, 0xffffff, 0xf6f6f6, 0xf0f0f0, 0xe6e6e6, 0x111111, 0x707070, 0xe2e2e2, 0x7c66c2),
     )
 
     /** Every interface colour: the theme, mixed with the tint, custom colours on top (ui.rs palette). */
@@ -212,9 +211,8 @@ object Prefs {
         val custom = colors()
         fun get(n: String) = custom.firstOrNull { it.first == n }?.second
         return COLOR_NAMES.mapIndexed { i, name ->
-            val a = if (name == "fg" || name == "muted" || name == "tab-fg") 0.0 else amount
-            val own = get(name) ?: when (name) { "tab" -> get("btn"); "tab-fg" -> get("muted"); else -> null }
-            name to (own ?: mix(base[i], a))
+            val a = if (name == "fg" || name == "muted") 0.0 else amount
+            name to (get(name) ?: mix(base[i], a))
         }
     }
 
@@ -241,7 +239,6 @@ object Prefs {
                 "theme" -> useTheme(v)
                 "tint" -> tint = if (validHex(v)) v.lowercase() else "#ff0000"
                 "tint_amount" -> tintAmount = clamp(n ?: 0, TINT)
-                "tab_corners" -> tabCorners = if (v.length == 4 && v.all { it == '0' || it == '1' }) v else "auto"
                 "corner_shape" -> cornerShape = if (v == "squircle") v else "round"
                 "icon_pack" -> iconPack = if (v in listOf("bold", "sharp", "filled", "duotone")) v else "line"
                 "home" -> home = v.ifEmpty { DEFAULT_HOME }
@@ -323,7 +320,6 @@ object Prefs {
         kv("theme", themeName())
         kv("tint", tint)
         kv("tint_amount", tintAmount)
-        kv("tab_corners", tabCorners)
         kv("corner_shape", cornerShape)
         kv("icon_pack", iconPack)
         kv("home", home)

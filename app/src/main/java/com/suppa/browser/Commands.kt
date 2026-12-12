@@ -85,7 +85,6 @@ object Commands {
                 "Developer tools",
                 "Connect the phone to a PC with a USB cable (USB debugging on), open chrome://inspect in Chrome or Edge on the PC and click \"inspect\" under this page.",
             )
-            "task_manager" -> Menus.taskManager()
             "sleep_now" -> Tabs.unloadBackground()
             "update" -> if (Updater.pending != null) Updater.installPending() else act.restart()
             "restart" -> act.restart()
@@ -135,7 +134,6 @@ object Commands {
             "make_default" -> act.makeDefault()
             "show_dl" -> { Prefs.dlButton = !Prefs.dlButton; Prefs.save(); Downloads.syncBar() }
             "show_saved" -> PagesHost.set("saved_bar", !Prefs.showSaved)
-            "store", "load_unpacked" -> Popup.message("Extensions", "Chrome extensions are not available in AndroidCraft (Android's WebView has no extension support).")
         }
     }
 

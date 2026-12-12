@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object Pdf {
     const val HOST = "suppa.pdf"
-    private class Doc(val url: String, val ua: String, val referer: String)
+    private class Doc(val url: String, val ua: String)
     private val docs = ConcurrentHashMap<String, Doc>()
 
     private fun dir() = File(U.ctx.cacheDir, "pdf").also { it.mkdirs() }
@@ -49,7 +49,7 @@ object Pdf {
             val src = uri.getQueryParameter("src") ?: ""
             if (!src.startsWith("http")) return notFound()
             val id = java.util.UUID.randomUUID().toString().replace("-", "")
-            docs[id] = Doc(src, Tabs.defaultUserAgent(), src)
+            docs[id] = Doc(src, Tabs.defaultUserAgent())
             return page(id)
         }
         if (path.startsWith("pdfjs/")) return file(path)

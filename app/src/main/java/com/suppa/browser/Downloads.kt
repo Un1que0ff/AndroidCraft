@@ -328,6 +328,4 @@ object Downloads {
             if (k == 1) Commands.run("downloads") else items().getOrNull(k - 1000)?.let { if (it.state == "done") openFile(it) else Commands.run("downloads") }
         }
     }
-
-    fun onTabsJson(): JSONObject = JSONObject()
 }

@@ -62,16 +62,13 @@
     if (!b) return;
     try { b.click(); } catch (e) {}
     const r = b.getBoundingClientRect();
-    // AndroidCraft clicks the middle of the button like a real mouse (YouTube ignores script clicks).
+    // AndroidCraft taps the middle of the button like a finger (YouTube ignores script clicks),
+    // in the page's pixels (pinch zoom and screen density included).
+    if (!window.suppaPage) return;
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    if (window.suppaPage) {
-      // Android: the page's pixels (pinch zoom and screen density included).
-      const vv = window.visualViewport || { offsetLeft: 0, offsetTop: 0, scale: 1 };
-      const k = vv.scale * (window.devicePixelRatio || 1);
-      try { window.suppaPage.postMessage(JSON.stringify({ t: 'yt_skip', x: (x - vv.offsetLeft) * k, y: (y - vv.offsetTop) * k })); } catch (e) {}
-    } else {
-      try { window.chrome.webview.postMessage('suppa-yt-skip:' + JSON.stringify({ x, y })); } catch (e) {}
-    }
+    const vv = window.visualViewport || { offsetLeft: 0, offsetTop: 0, scale: 1 };
+    const k = vv.scale * (window.devicePixelRatio || 1);
+    try { window.suppaPage.postMessage(JSON.stringify({ t: 'yt_skip', x: (x - vv.offsetLeft) * k, y: (y - vv.offsetTop) * k })); } catch (e) {}
   }
   let saved = null;   // the viewer's own sound and speed, put back after the ad
   let watched = null; // the player being watched for ads

@@ -11,7 +11,7 @@
     /* Corner roundness, same setting as the bar and menus */
     --radius: 10px; --r-btn: max(0px, calc(var(--radius) - 1px)); --r-box: calc(var(--radius) + 4px);
   }
-  body { --tab: var(--btn); --tab-fg: var(--muted); --incognito: #5b4a86; }
+  body { --incognito: #5b4a86; }
   body.light { --incognito: #6f5aa8; }
   body.light {
     --bg: #f2f2f2; --panel: #ffffff; --field: #ffffff; --btn: #e5e5e5; --btn-hover: #d8d8d8;
@@ -99,20 +99,10 @@
   ::-webkit-scrollbar-corner { background: var(--bg); }
   body.squircle *, body.squircle *::before, body.squircle *::after { corner-shape: squircle; }
   /* circles stay circles */
-  body.squircle .swatch, body.squircle .tabshape button, body.squircle .sw span::before,
+  body.squircle .swatch, body.squircle .sw span::before,
   body.squircle input[type=range]::-webkit-slider-thumb { corner-shape: round; }
   /* button groups (theme, icon style, ...): the chosen one is accent */
   .seg { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-  /* Tab corners: a big tab with a clickable dot in each corner */
-  .tabshape { position: relative; width: 120px; height: 52px; display: grid; grid-template-columns: 1fr 1fr; }
-  .tabshape button {
-    position: relative; z-index: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; margin: 2px;
-    background: transparent; border: 2px dashed var(--muted);
-  }
-  .tabshape button:nth-child(even) { justify-self: end; }
-  .tabshape button:nth-child(n+3) { align-self: end; }
-  .tabshape button.on { border: 2px solid var(--accent); background: var(--accent); }
-  .tabprev { position: absolute; inset: 6px; background: var(--btn); border: 2px solid var(--accent); }
   input[type=number] { width: 80px; }
   #home-custom { width: 260px; }
   /* switch */
@@ -155,12 +145,6 @@
   }
   input[type=range]:hover::-webkit-slider-thumb { filter: brightness(1.15); }
   .radius-preview { width: 46px; height: 26px; border: 2px solid var(--accent); border-radius: var(--radius); }
-  .swatch.win { position: relative; }
-  /* Windows logo (4 squares), drawn so it sits exactly in the middle */
-  .swatch.win::after {
-    content: ""; position: absolute; inset: 0;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='white'%3E%3Crect x='0' y='0' width='5.5' height='5.5'/%3E%3Crect x='6.5' y='0' width='5.5' height='5.5'/%3E%3Crect x='0' y='6.5' width='5.5' height='5.5'/%3E%3Crect x='6.5' y='6.5' width='5.5' height='5.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat; /* even size: exactly centred in the 22px circle */
-  }
   .reset { height: 26px; padding: 0 10px; font-size: 9pt; }
   .reset[hidden] { display: none; }
   code { font: 9pt Consolas, monospace; color: var(--muted); word-break: break-all; }
@@ -193,7 +177,7 @@
 
   <!-- Each .page is one tab on the left. -->
   <div class="page" id="p-appearance" data-title="Appearance">
-    <section data-only-android>
+    <section>
       <h2>Language</h2>
       <div class="row">
         <div class="label">Language<small>Language of menus, settings and AndroidCraft's pages. Automatic = the phone's language. AndroidCraft restarts to change it</small></div>
@@ -209,14 +193,14 @@
       <div class="row">
         <div class="label">Theme<small>OLED = all black (saves battery on OLED screens), Darker = black background, Lighter = white</small></div>
         <div class="seg" id="theme">
-          <button data-v="oled" data-only-android>OLED</button>
+          <button data-v="oled">OLED</button>
           <button data-v="darker">Darker</button>
           <button data-v="dark">Dark</button>
           <button data-v="light">Light</button>
           <button data-v="lighter">Lighter</button>
         </div>
       </div>
-      <div class="row" data-win data-android>
+      <div class="row">
         <div class="label">Tint<small>Colours the whole interface, e.g. dark theme with 20% red</small></div>
         <input type="color" id="tint" title="Tint colour">
         <input type="range" id="tint_amount" min="0" max="60" step="1">
@@ -251,7 +235,7 @@
         </div>
       </div>
       <div class="row">
-        <div class="label">Interface scale<small>Size of tabs, address bar, saved tabs, menus and dialogs. Web pages keep their own zoom (Ctrl + / -)</small></div>
+        <div class="label">Interface scale<small>Size of tabs, address bar, saved tabs, menus and dialogs. Web pages keep their own zoom</small></div>
         <input type="range" id="ui_scale" min="75" max="150" step="5">
         <span id="ui_scale-val" class="muted" style="width:44px;text-align:right"></span>
         <button class="reset" id="ui_scale-reset" title="Back to 100%">100%</button>
@@ -276,30 +260,16 @@
         </div>
       </div>
     </section>
-    <section>
-      <h2>Tabs</h2>
-      <div class="row">
-        <div class="label">Tab corners<small>Click the corners of the tab that should be rounded. Auto = the ones away from the page</small></div>
-        <div class="tabshape" id="tab-corners">
-          <button data-i="0" title="Top left"></button><button data-i="1" title="Top right"></button>
-          <button data-i="3" title="Bottom left"></button><button data-i="2" title="Bottom right"></button>
-          <div class="tabprev" id="tab-prev"></div>
-        </div>
-        <button class="reset" id="tab-corners-auto">Auto</button>
-      </div>
-    </section>
   </div>
 
   <div class="page" id="p-layout" data-title="Layout">
     <section>
       <h2>Position</h2>
       <div class="row">
-        <div class="label">Everything at<small>Puts tabs, address bar and saved tabs at one place. Below you can place each of them on its own</small></div>
+        <div class="label">Everything at<small>Puts the address bar and the bookmarks bar at one place. Below you can place each of them on its own</small></div>
         <div id="bar-pos" style="display:flex;gap:6px">
           <button data-v="top">Top</button>
           <button data-v="bottom">Bottom</button>
-          <button data-v="left">Left</button>
-          <button data-v="right">Right</button>
         </div>
       </div>
       <div id="row-pos"></div>
@@ -307,7 +277,7 @@
     <section>
       <h2>Rows</h2>
       <div class="row">
-        <div class="label">Show saved tabs bar<small>Right-click a tab and choose "Save" to add it</small></div>
+        <div class="label">Show bookmarks bar<small>Bookmarks are always in ≡ -> Bookmarks; this also shows them as a row</small></div>
         <label class="sw"><input type="checkbox" id="saved_bar"><span></span></label>
       </div>
       <div class="row">
@@ -364,10 +334,6 @@
     </section>
     <section>
       <h2>Memory</h2>
-      <div class="row" data-win>
-        <div class="label">Freeze background tabs after (minutes)<small>Frozen tabs use no CPU</small></div>
-        <input type="number" id="sleep" min="1" max="600">
-      </div>
       <div class="row">
         <div class="label">Unload background tabs after (minutes)<small>Frees their memory; 0 = never</small></div>
         <input type="number" id="discard" min="0" max="1440">
@@ -375,7 +341,7 @@
     </section>
   </div>
 
-  <div class="page" id="p-browsing" data-title="Browsing" data-only-android>
+  <div class="page" id="p-browsing" data-title="Browsing">
     <section>
       <h2>Scrolling and gestures</h2>
       <div class="row">
@@ -401,7 +367,7 @@
         <div class="label">Dark websites<small>Light pages are shown dark while AndroidCraft uses a dark theme</small></div>
         <label class="sw"><input type="checkbox" id="dark_pages"><span></span></label>
       </div>
-      <div class="row" data-only-android>
+      <div class="row">
         <div class="label">Black (OLED)<small>Dark websites in pure black instead of dark grey (black pixels are off on OLED screens). Choosing the OLED theme turns it on</small></div>
         <label class="sw"><input type="checkbox" id="black_pages"><span></span></label>
       </div>
@@ -469,10 +435,10 @@
         <div class="label">Filter lists<small>More lists block more, but use a little more memory and can break a site now and then (≡ -> Ad blocker turns the blocker off for one site). Lists are downloaded from their makers and updated every 4 days</small><div id="ab-lists"></div></div>
       </div>
       <div class="row">
-        <div class="label">Accept cookie popups automatically<small>Clicks "Accept all" on cookie banners (edit scripts\cookies.js to change how)</small></div>
+        <div class="label">Answer cookie popups for me<small>Cookie banners are answered automatically, the way you choose below</small></div>
         <label class="sw"><input type="checkbox" id="cookies"><span></span></label>
       </div>
-      <div class="row" data-only-android>
+      <div class="row">
         <div class="label">Answer cookie popups with</div>
         <select id="cookie_mode">
           <option value="necessary">Only necessary cookies (Reject all)</option>
@@ -480,28 +446,21 @@
         </select>
       </div>
     </section>
-    <section data-win>
-      <h2>Forms</h2>
-      <div class="row" data-win>
-        <div class="label">Fill in forms (names, addresses)</div>
-        <label class="sw"><input type="checkbox" id="autofill"><span></span></label>
-      </div>
-    </section>
-    <section data-win data-android>
+    <section>
       <h2>History and downloads</h2>
       <div class="row">
-        <div class="label">History<small>Pages you opened in normal tabs (Ctrl+H). The start page shows your most-used sites from it</small></div>
+        <div class="label">History<small>Pages you opened in normal tabs. The start page shows your most-used sites from it</small></div>
         <button data-action="history">Open history</button>
       </div>
       <div class="row">
-        <div class="label">Downloads<small>Everything you downloaded (Ctrl+J)</small></div>
+        <div class="label">Downloads<small>Everything you downloaded</small></div>
         <button data-action="downloads">Open downloads</button>
       </div>
     </section>
     <section>
       <h2>Private browsing</h2>
       <div class="row">
-        <div class="label">Incognito tab<small>Nothing is saved: no history, cookies or passwords (Ctrl+Shift+N)</small></div>
+        <div class="label">Incognito tab<small>Nothing is saved: no history, cookies or passwords</small></div>
         <button data-action="incognito">Open incognito tab</button>
       </div>
       <div class="row">
@@ -511,11 +470,11 @@
     </section>
   </div>
 
-  <div class="page" id="p-passwords" data-title="Passwords" data-win data-android>
+  <div class="page" id="p-passwords" data-title="Passwords">
     <section>
       <h2>Saving</h2>
       <div class="row">
-        <div class="label">Save passwords<small id="pw-note">Offers to save passwords and fills them in next time. Showing, copying or exporting them asks for your Windows PIN, fingerprint or password first</small></div>
+        <div class="label">Save passwords<small>Offers to save passwords and fills them in next time. Showing, copying or exporting them asks for your fingerprint, face or screen lock first</small></div>
         <label class="sw"><input type="checkbox" id="passwords"><span></span></label>
       </div>
     </section>
@@ -531,7 +490,7 @@
       </div>
       <div id="pw-list"></div>
     </section>
-    <section data-only-android>
+    <section>
       <h2>Sync with BrowserCraft</h2>
       <div class="row">
         <div class="label">Sync passwords, addresses and cards<small>Through Dropbox or Google Drive: AndroidCraft and BrowserCraft on your PC share one encrypted file, suppa-vault.json. Use the same passphrase everywhere. Without it the file is unreadable, also for Dropbox and Google</small></div>
@@ -571,7 +530,7 @@
     </section>
   </div>
 
-  <div class="page" id="p-autofill" data-title="Addresses and payments" data-only-android>
+  <div class="page" id="p-autofill" data-title="Addresses and payments">
     <section>
       <h2>Filling in forms</h2>
       <div class="row">
@@ -602,22 +561,11 @@
     </section>
   </div>
 
-  <div class="page" id="p-extensions" data-title="Extensions" data-win>
-    <section>
-      <h2>Extensions</h2>
-      <div class="row">
-        <div class="label"><span id="ext-list" class="muted">No extensions</span></div>
-        <button data-action="store">Chrome Web Store</button>
-        <button data-action="load_unpacked">Load folder...</button>
-      </div>
-    </section>
-  </div>
-
-  <div class="page" id="p-backup" data-title="Backup and import" data-win data-android>
+  <div class="page" id="p-backup" data-title="Backup and import">
     <section>
       <h2>Backup</h2>
       <div class="row">
-        <div class="label">Backup<small id="backup-note">Settings, saved tabs, open tabs, bar sizes, scripts, extensions, saved passwords and form data in one .zip. Passwords can be restored on this Windows account.</small></div>
+        <div class="label">Backup<small>Settings, bookmarks, open tabs, history, your scripts and saved passwords in one .zip. Passwords can be restored on this phone.</small></div>
         <button class="primary" data-action="backup">Back up...</button>
         <button data-action="restore">Restore...</button>
       </div>
@@ -625,7 +573,7 @@
     <section>
       <h2>Import from other browsers</h2>
       <div class="row">
-        <div class="label">Import bookmarks<small id="import-note">From Chrome, Edge, Brave, Vivaldi, Opera or Firefox on this PC, or from an exported .html file. They go to the saved tabs bar.</small></div>
+        <div class="label">Import bookmarks<small>From a bookmarks .html file exported by Chrome, Edge, Firefox or another browser. They go to ≡ -> Bookmarks.</small></div>
         <button data-action="import">Import...</button>
       </div>
       <div class="row">
@@ -636,10 +584,10 @@
   </div>
 
   <div class="page" id="p-about" data-title="Update and files">
-    <section data-win data-android>
+    <section>
       <h2>New versions</h2>
       <div class="row">
-        <div class="label">Check for updates automatically<small id="update-note">Once a day AndroidCraft asks GitHub for the newest version (only the version number is read; nothing about you is sent). Installed with the setup, AndroidCraft updates itself with one click</small></div>
+        <div class="label">Check for updates automatically<small>Once a day AndroidCraft asks GitHub for the newest version (only the version number is read; nothing about you is sent). A new version installs with one tap</small></div>
         <label class="sw"><input type="checkbox" id="auto_update"><span></span></label>
       </div>
       <div class="row">
@@ -666,7 +614,7 @@
         <div class="label">Scripts folder<small><code id="scripts-path"></code></small></div>
         <button data-action="open_scripts">Open</button>
       </div>
-      <div class="row" data-only-android>
+      <div class="row">
         <div class="label">Edit the interface<small>Copies the built-in files (ui.css, menu.html, tabs.html...) to the scripts folder, where you can change them</small></div>
         <button data-action="copy_scripts">Copy files</button>
       </div>
@@ -705,13 +653,13 @@ function renderSwatches() {
   cyc.title = 'Different colour for each tab';
   cyc.onclick = () => set('accent', 'cycle');
   box.appendChild(cyc);
-  const win = document.createElement('button');
-  const linux = S.platform === 'linux' || S.platform === 'android';
-  win.className = 'swatch' + (linux ? '' : ' win') + (S.accent === 'windows' ? ' sel' : '');
-  win.style.background = S.windows_accent || '#0078d4';
-  win.title = linux ? 'System accent colour (follows your desktop settings)' : 'Windows accent colour (follows your Windows settings)';
-  win.onclick = () => set('accent', 'windows');
-  box.appendChild(win);
+  // The phone's own accent colour ("windows": the name the setting has in BrowserCraft too).
+  const sys = document.createElement('button');
+  sys.className = 'swatch' + (S.accent === 'windows' ? ' sel' : '');
+  sys.style.background = S.windows_accent || '#3584e4';
+  sys.title = 'System accent colour';
+  sys.onclick = () => set('accent', 'windows');
+  box.appendChild(sys);
   for (const c of COLORS) {
     const b = document.createElement('button');
     b.className = 'swatch' + (S.accent === c ? ' sel' : '');
@@ -732,18 +680,13 @@ function render() {
   document.body.classList.toggle('light', !S.dark);
   // drop-down lists, number fields and scrollbars drawn for the theme (not always light)
   document.documentElement.style.colorScheme = S.dark ? 'dark' : 'light';
-  // Parts that only exist in BrowserCraft for Windows (WebView2 features); data-android:
-  // also in AndroidCraft; data-only-android: only there.
-  const android = S.platform === 'android';
-  document.querySelectorAll('[data-win]').forEach((e) => { e.style.display = S.platform === 'linux' || (android && !e.hasAttribute('data-android')) ? 'none' : ''; });
-  document.querySelectorAll('[data-only-android]').forEach((e) => { e.style.display = android ? '' : 'none'; });
-  if (android) { androidTexts(); renderBrowsing(); }
+  renderBrowsing();
   applyColors(S.palette || S.colors);
   const acc = S.accent === 'cycle' ? '#b07cff' : S.accent === 'windows' ? S.windows_accent : S.accent;
   document.body.style.setProperty('--accent', acc);
   document.body.style.setProperty('--on-accent', S.on_accent === 'black' ? '#1c1c1c' : S.on_accent === 'white' ? '#ffffff' : onColor(acc));
   document.querySelectorAll('#on-accent button').forEach((b) => b.classList.toggle('primary', b.dataset.v === (S.on_accent || 'auto')));
-  for (const k of ['adblock', 'cookies', 'passwords', 'autofill', 'restore', 'saved_bar', 'auto_update']) $(k).checked = !!S[k];
+  for (const k of ['adblock', 'cookies', 'passwords', 'restore', 'saved_bar', 'auto_update']) $(k).checked = !!S[k];
   renderLook();
   setRadius(S.radius, false);
   if (document.activeElement !== $('ui_scale')) $('ui_scale').value = S.ui_scale;
@@ -752,7 +695,6 @@ function render() {
   paintRange($('radius'));
   renderLayout();
   renderColors();
-  if (document.activeElement !== $('sleep')) $('sleep').value = S.sleep;
   if (document.activeElement !== $('discard')) $('discard').value = S.discard;
   renderSwatches();
   const kinds = [...$('home-kind').options].map((o) => o.value);
@@ -777,41 +719,19 @@ function render() {
     chip.appendChild(x);
     allow.appendChild(chip);
   }
-  $('ext-list').textContent = S.extensions.length ? S.extensions.join(', ') : 'No extensions installed';
   $('scripts-path').textContent = S.scripts;
   $('data-path').textContent = S.data;
   // (Each sentence its own text, so each one is translated.)
   const note = $('default-note');
   note.textContent = '';
   (S.is_default ? ['AndroidCraft is your default browser - links from other apps open here']
-    : ['Links from other apps open in another browser.', S.platform === 'linux' ? '' : android ? 'Android will ask you to choose AndroidCraft.' : 'Windows will ask you to choose AndroidCraft.'])
-    .filter(Boolean).forEach((s, i) => { if (i) note.append(' '); note.append(s); });
+    : ['Links from other apps open in another browser.', 'Android will ask you to choose AndroidCraft.'])
+    .forEach((s, i) => { if (i) note.append(' '); note.append(s); });
   $('default-btn').style.display = S.is_default ? 'none' : '';
-  const engine = S.platform === 'linux' ? '' : android ? 'Android System WebView ' : 'WebView2 ';
-  $('about').textContent = 'AndroidCraft ' + S.version + (S.engine ? ' · ' + engine + S.engine : '');
+  $('about').textContent = 'AndroidCraft ' + S.version + (S.engine ? ' · Android System WebView ' + S.engine : '');
 }
 
-// AndroidCraft: no tab row (tabs have their own screen), rows only at the
-// top or bottom, and a few texts about the phone instead of Windows.
-function androidTexts() {
-  $('pw-note').textContent = 'Offers to save passwords and fills them in next time. Showing, copying or exporting them asks for your fingerprint, face or screen lock first';
-  $('import-note').textContent = 'From a bookmarks .html file exported by Chrome, Edge, Firefox or another browser. They go to ≡ -> Bookmarks.';
-  $('backup-note').textContent = 'Settings, bookmarks, open tabs, history, your scripts and saved passwords in one .zip. Passwords can be restored on this phone.';
-  $('update-note').textContent = 'Once a day AndroidCraft asks GitHub for the newest version (only the version number is read; nothing about you is sent). A new version installs with one tap';
-  // No keyboard on a phone: "(Ctrl+H)" and the like go away.
-  document.querySelectorAll('.label small, .label').forEach((el) => {
-    for (const n of el.childNodes) if (n.nodeType === 3 && /Ctrl\s*\+/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/\s*\((Ctrl|Alt)\s*\+[^)]*\)/g, '');
-  });
-  const ck = $('cookies').closest('.row').querySelector('.label');
-  ck.firstChild.textContent = 'Answer cookie popups for me';
-  ck.querySelector('small').textContent = 'Cookie banners are answered automatically, the way you choose below';
-  document.querySelectorAll('#bar-pos button[data-v=left], #bar-pos button[data-v=right]').forEach((b) => { b.style.display = 'none'; });
-  const sb = $('saved_bar').closest('.row');
-  sb.querySelector('.label').firstChild.textContent = 'Show bookmarks bar';
-  sb.querySelector('small').textContent = 'Bookmarks are always in ≡ -> Bookmarks; this also shows them as a row';
-}
-
-// Settings -> Browsing (AndroidCraft): switches and lists of sites.
+// Settings -> Browsing: switches and lists of sites.
 function chipList(box, items, label, onRemove) {
   box.textContent = '';
   for (const it of items) {
@@ -891,8 +811,6 @@ const COLORS_ALL = [
   ['field', 'Address bar', 'Inside the address field'],
   ['btn', 'Buttons', 'Back, forward, reload, +, ≡'],
   ['btn-hover', 'Hover', 'Buttons and items under the mouse'],
-  ['tab', 'Tabs', 'Tabs that are not selected (the selected tab uses the accent colour)'],
-  ['tab-fg', 'Tab text', 'Text of tabs that are not selected'],
   ['fg', 'Text', 'Main text everywhere'],
   ['muted', 'Secondary text', 'Hints, shortcuts, disabled items'],
   ['border', 'Lines and borders', 'Outlines, separators, the line above the page'],
@@ -955,28 +873,27 @@ $('colors-reset').addEventListener('click', () => set('colors_reset', true));
 // step while dragging would move the slider under the mouse).
 document.querySelectorAll('#on-accent button').forEach((b) => b.addEventListener('click', () => set('on_accent', b.dataset.v)));
 
-// ---- Layout: bar position + row order ----
-const ROW_NAMES = { tabs: 'Tabs', nav: 'Address bar', saved: 'Saved tabs' };
+// ---- Layout: where the rows are + their order (no tab row: the tabs have their own screen) ----
+const ROW_NAMES = { nav: 'Address bar', saved: 'Bookmarks bar' };
 document.querySelectorAll('#bar-pos button').forEach((b) => b.addEventListener('click', () => set('bar_pos', b.dataset.v)));
 $('order-reset').addEventListener('click', () => set('row_order', 'tabs,nav,saved'));
-const POS_NAMES = { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' };
+const POS_NAMES = { top: 'Top', bottom: 'Bottom' };
 function renderLayout() {
-  const p = { tabs: S.tabs_pos || 'top', nav: S.nav_pos || 'top', saved: S.saved_pos || 'top' };
-  const all = p.tabs === p.nav && p.nav === p.saved ? p.tabs : '';
+  const p = { nav: S.nav_pos || 'top', saved: S.saved_pos || 'top' };
+  const all = p.nav === p.saved ? p.nav : '';
   document.querySelectorAll('#bar-pos button').forEach((b) => b.classList.toggle('primary', b.dataset.v === all));
   // One line per row: where it is.
   const rp = $('row-pos');
   rp.textContent = '';
-  const android = S.platform === 'android';
-  for (const k of android ? ['nav', 'saved'] : ['tabs', 'nav', 'saved']) {
+  for (const k of ['nav', 'saved']) {
     const row = document.createElement('div');
     row.className = 'row';
     const lab = document.createElement('div');
     lab.className = 'label';
-    lab.textContent = android && k === 'saved' ? 'Bookmarks bar' : ROW_NAMES[k];
+    lab.textContent = ROW_NAMES[k];
     const seg = document.createElement('div');
     seg.className = 'seg';
-    for (const v of android ? ['top', 'bottom'] : ['top', 'bottom', 'left', 'right']) {
+    for (const v of ['top', 'bottom']) {
       const b = document.createElement('button');
       b.textContent = POS_NAMES[v];
       b.classList.toggle('primary', p[k] === v);
@@ -989,14 +906,14 @@ function renderLayout() {
   const box = $('row-order');
   box.textContent = '';
   const order = S.row_order || ['tabs', 'nav', 'saved'];
-  // Android has no tab row: only the address bar and bookmarks bar are listed.
-  const shown = order.filter((k) => !(android && k === 'tabs'));
+  // (The order still names the tab row, as in BrowserCraft: it is left out here.)
+  const shown = order.filter((k) => k !== 'tabs');
   shown.forEach((k, n) => {
     const i = order.indexOf(k);
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:8px';
     const name = document.createElement('span');
-    name.textContent = (n + 1) + '.  ' + (android && k === 'saved' ? 'Bookmarks bar' : ROW_NAMES[k]);
+    name.append((n + 1) + '.  ', ROW_NAMES[k]);   // two texts: the name is translated
     name.style.cssText = 'width:130px;color:var(--fg)';
     const move = (d) => {
       const o = order.slice();
@@ -1027,7 +944,7 @@ function paintRange(el) {
 }
 for (const id of ['ui_scale', 'radius', 'tint_amount']) $(id).addEventListener('input', () => paintRange($(id)));
 
-// ---- Look: theme, tint, corner style, tab corners, icon style ----
+// ---- Look: theme, tint, corner style, icon style ----
 for (const id of ['theme', 'corner_shape', 'icon_pack']) {
   $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => set(id, b.dataset.v)));
 }
@@ -1040,16 +957,6 @@ $('tint_amount').addEventListener('input', () => {
   clearTimeout($('tint_amount').t);
   $('tint_amount').t = setTimeout(() => set('tint_amount', Number($('tint_amount').value)), 80);
 });
-// Tab corners: four flags, top-left, top-right, bottom-right, bottom-left.
-function tabCorners() {
-  return /^[01]{4}$/.test(S.tab_corners || '') ? S.tab_corners : (S.tabs_pos === 'bottom' ? '0011' : S.tabs_pos === 'left' || S.tabs_pos === 'right' ? '1111' : '1100');
-}
-$('tab-corners').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-  const c = [...tabCorners()];
-  c[+b.dataset.i] = c[+b.dataset.i] === '1' ? '0' : '1';
-  set('tab_corners', c.join(''));
-}));
-$('tab-corners-auto').addEventListener('click', () => set('tab_corners', 'auto'));
 function renderLook() {
   document.body.classList.toggle('squircle', S.corner_shape === 'squircle');
   for (const id of ['theme', 'corner_shape', 'icon_pack']) {
@@ -1059,10 +966,6 @@ function renderLook() {
   if (document.activeElement !== $('tint_amount')) $('tint_amount').value = S.tint_amount || 0;
   $('tint_amount-val').textContent = (S.tint_amount || 0) + '%';
   paintRange($('tint_amount'));
-  const c = tabCorners();
-  $('tab-corners').querySelectorAll('button').forEach((b) => b.classList.toggle('on', c[+b.dataset.i] === '1'));
-  $('tab-prev').style.borderRadius = [...c].map((x) => x === '1' ? '14px' : '0').join(' ');
-  $('tab-corners-auto').classList.toggle('primary', !/^[01]{4}$/.test(S.tab_corners || ''));
 }
 $('ui_scale').addEventListener('input', () => { $('ui_scale-val').textContent = $('ui_scale').value + '%'; });
 $('ui_scale').addEventListener('change', () => set('ui_scale', Number($('ui_scale').value)));
@@ -1092,13 +995,12 @@ const NAV_ICONS = {
   'p-passwords': '<circle cx="5.5" cy="8" r="3"/><path d="M8.5 8h6M12.5 8v2.5M14.5 8v2"/>',
   'p-autofill': '<rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5"/><path d="M1.8 6.5h12.4M4 10h2.5"/>',
   'p-tabs': '<path d="M1.5 13.5V5.5a1 1 0 0 1 1-1h4l1 1.5h6a1 1 0 0 1 1 1v6.5"/><path d="M1.5 13.5h13"/>',
-  'p-extensions': '<path d="M3 5h2.5a1.5 1.5 0 1 1 3 0H11v2.5a1.5 1.5 0 1 1 0 3V13H8.5a1.5 1.5 0 1 0-3 0H3v-2.5a1.5 1.5 0 1 0 0-3z"/>',
   'p-corners': '<path d="M2.5 13.5V7a4.5 4.5 0 0 1 4.5-4.5h6.5"/>',
   'p-colors': '<circle cx="5.5" cy="6" r="3"/><circle cx="10.5" cy="6" r="3"/><circle cx="8" cy="10.5" r="3"/>',
   'p-backup': '<rect x="2" y="2.8" width="12" height="3.2" rx=".8"/><path d="M3 6v6.8a.8.8 0 0 0 .8.8h8.4a.8.8 0 0 0 .8-.8V6M6.5 8.5h3"/>',
   'p-about': '<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/><path d="M8 5.5v4M6.3 8L8 9.7 9.7 8"/>',
 };
-const ORDER = ['p-start', 'p-appearance', 'p-layout', 'p-browsing', 'p-privacy', 'p-passwords', 'p-autofill', 'p-tabs', 'p-extensions', 'p-corners', 'p-colors', 'p-backup', 'p-about'];
+const ORDER = ['p-start', 'p-appearance', 'p-layout', 'p-browsing', 'p-privacy', 'p-passwords', 'p-autofill', 'p-tabs', 'p-corners', 'p-colors', 'p-backup', 'p-about'];
 const PAGES = [...document.querySelectorAll('.page')].sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
 let page = '';
 for (const p of PAGES) {
@@ -1117,17 +1019,11 @@ for (const p of PAGES) {
   lab.textContent = p.dataset.title;
   b.appendChild(lab);
   b.dataset.page = p.id;
-  if (p.hasAttribute('data-win')) b.setAttribute('data-win', '');
-  if (p.hasAttribute('data-android')) b.setAttribute('data-android', '');
-  if (p.hasAttribute('data-only-android')) b.setAttribute('data-only-android', '');
   b.addEventListener('click', () => showPage(p.id));
   $('nav-list').appendChild(b);
 }
 function showPage(id) {
-  const p = $(id);
-  if (!p || (S && S.platform === 'linux' && p.hasAttribute('data-win'))) id = PAGES[0].id;
-  else if (S && S.platform === 'android' && p.hasAttribute('data-win') && !p.hasAttribute('data-android')) id = PAGES[0].id;
-  else if (S && S.platform !== 'android' && p.hasAttribute('data-only-android')) id = PAGES[0].id;
+  if (!$(id) || !$(id).classList.contains('page')) id = PAGES[0].id;
   if (page === 'p-passwords' && id !== page) pwShown = {};
   if (page === 'p-autofill' && id !== page) afEdit = null;   // an opened card number goes away
   // The same page again (new settings arrived after a change): stay where you are on it.
@@ -1346,7 +1242,7 @@ $('af-save').addEventListener('change', () => set('autofill_save', $('af-save').
 window.chrome.webview.addEventListener('message', (e) => {
   const m = e.data;
   if (!m) return;
-  if (m.type === 'settings') { S = m; render(); if (S.platform === 'linux' || S.platform === 'android') showPage(page); }
+  if (m.type === 'settings') { S = m; render(); }
   else if (m.type === 'pw_list') { PW = m; renderPw(); }
   else if (m.type === 'pw_reveal') {
     if (m.password != null) pwShown[m.realm + '\n' + m.user] = m.password;
@@ -1359,10 +1255,10 @@ window.chrome.webview.addEventListener('message', (e) => {
   else if (m.type === 'sync_state') renderSync(m);
 });
 
-for (const k of ['adblock', 'cookies', 'passwords', 'autofill', 'restore', 'saved_bar', 'auto_update']) {
+for (const k of ['adblock', 'cookies', 'passwords', 'restore', 'saved_bar', 'auto_update']) {
   $(k).addEventListener('change', () => set(k, $(k).checked));
 }
-for (const k of ['sleep', 'discard']) $(k).addEventListener('change', () => set(k, Number($(k).value) || 0));
+$('discard').addEventListener('change', () => set('discard', Number($('discard').value) || 0));
 $('search').addEventListener('change', () => set('search', Number($('search').value)));
 $('home-kind').addEventListener('change', () => {
   const v = $('home-kind').value;

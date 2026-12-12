@@ -124,16 +124,9 @@ function toneIcon(img, src) {
   }
   if (t instanceof Promise) t.then(set); else set(t);
 }
-// The theme changed: check the shown icons again (after the new colours apply).
-function retoneIcons() {
-  setTimeout(() => document.querySelectorAll('img').forEach((i) => { if (i._tone) toneIcon(i, i._tone); }), 60);
-}
-// Light or dark: AndroidCraft's theme (--theme, from {{THEME}}), else the system's.
-{
-  const th = getComputedStyle(document.documentElement).getPropertyValue('--theme').trim();
-  document.body.classList.toggle('light', th ? th === 'light' : matchMedia('(prefers-color-scheme: light)').matches);
-}
-// Linux (or an older AndroidCraft) leaves the placeholder in: no shortcuts then.
+// Light or dark: AndroidCraft's theme (--theme, from {{THEME}}).
+document.body.classList.toggle('light', getComputedStyle(document.documentElement).getPropertyValue('--theme').trim() === 'light');
+// The most-used sites (AndroidCraft fills them in; a page that could not be read shows none).
 let SITES = [];
 try { SITES = JSON.parse(document.getElementById('sites').textContent); } catch (e) {}
 const COLORS = ['#7c5cff', '#2e9d5b', '#1f8fb0', '#c0782a', '#c04d6b', '#4a6fd1', '#8a5a2b', '#5c8a2e'];

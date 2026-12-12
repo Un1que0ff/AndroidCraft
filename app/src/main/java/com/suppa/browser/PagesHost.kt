@@ -24,18 +24,18 @@ object PagesHost {
     }
 
     fun state(): String = U.obj(
-        "type" to "settings", "platform" to "android",
+        "type" to "settings",
         "home" to Prefs.home, "search" to Prefs.search, "engines" to U.jarr(Prefs.SEARCH_ENGINES.map { it.first }),
         "dark" to Prefs.dark, "accent" to Prefs.accent, "radius" to Prefs.radius, "ui_scale" to Prefs.uiScale,
-        "on_accent" to Prefs.onAccent, "bar_pos" to Prefs.navPos, "tabs_pos" to "top", "nav_pos" to Prefs.navPos,
+        "on_accent" to Prefs.onAccent, "nav_pos" to Prefs.navPos,
         "saved_pos" to Prefs.savedPos, "row_order" to U.jarr(Prefs.rowOrder), "theme" to Prefs.themeName(),
-        "tint" to Prefs.tint, "tint_amount" to Prefs.tintAmount, "tab_corners" to Prefs.tabCorners,
+        "tint" to Prefs.tint, "tint_amount" to Prefs.tintAmount,
         "corner_shape" to Prefs.cornerShape, "icon_pack" to Prefs.iconPack, "colors" to Prefs.customColorsJson(),
         "palette" to Prefs.colorsJson(), "windows_accent" to Prefs.systemAccent(), "adblock" to Prefs.adblock,
         "cookies" to Prefs.autoCookies, "auto_update" to Prefs.autoUpdate, "passwords" to Prefs.savePasswords,
-        "autofill" to Prefs.autofill, "autofill_save" to Prefs.autofillSave, "saved_bar" to Prefs.showSaved, "is_default" to isDefault(),
-        "restore" to Prefs.restoreSession, "sleep" to 5, "discard" to Prefs.discardMinutes, "allow" to U.jarr(Prefs.allow),
-        "extensions" to U.jarr(emptyList()), "version" to U.version(), "engine" to engineVersion(),
+        "saved_bar" to Prefs.showSaved, "is_default" to isDefault(),
+        "restore" to Prefs.restoreSession, "discard" to Prefs.discardMinutes, "allow" to U.jarr(Prefs.allow),
+        "version" to U.version(), "engine" to engineVersion(),
         "scripts" to U.scriptsDir().path, "data" to U.dataDir().path,
         "hide_bar" to Prefs.hideBar, "search_suggest" to Prefs.searchSuggest, "pull_refresh" to Prefs.pullRefresh, "swipe_tabs" to Prefs.swipeTabs,
         "dark_pages" to Prefs.darkPages, "black_pages" to Prefs.blackPagesOn(), "force_zoom" to Prefs.forceZoom, "clean_links" to Prefs.cleanLinks,
@@ -123,7 +123,6 @@ object PagesHost {
             }
             "tint" -> { Prefs.tint = if (Regex("#[0-9a-fA-F]{6}").matches(text)) text.lowercase() else "#ff0000"; theme = true }
             "tint_amount" -> { Prefs.tintAmount = Prefs.clamp(n, Prefs.TINT); theme = true }
-            "tab_corners" -> { Prefs.tabCorners = if (text.length == 4 && text.all { it == '0' || it == '1' }) text else "auto"; theme = true }
             "corner_shape" -> { Prefs.cornerShape = if (text == "squircle") text else "round"; theme = true }
             "icon_pack" -> { Prefs.iconPack = if (text in listOf("bold", "sharp", "filled", "duotone")) text else "line"; theme = true }
             "row_pos" -> {
