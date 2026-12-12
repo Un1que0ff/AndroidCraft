@@ -22,6 +22,15 @@ object I18n {
         return l.keys().asSequence().map { it to l.optString(it) }.toList().also { langs = it }
     }
 
+    /** lang.json for AndroidCraft's pages: the language names and the texts of [l] only. */
+    fun pageTexts(l: String): String {
+        val a = all() ?: return "{}"
+        val o = JSONObject()
+        a.optJSONObject("languages")?.let { o.put("languages", it) }
+        a.optJSONObject(l)?.let { o.put(l, it) }
+        return o.toString()
+    }
+
     private fun all(): JSONObject? = try { JSONObject(U.script("lang.json") ?: "{}") } catch (_: Exception) { null }
 
     /** The phone's language, if AndroidCraft has it (else English). */

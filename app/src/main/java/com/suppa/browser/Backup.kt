@@ -60,6 +60,7 @@ object Backup {
                 "Your settings, saved tabs, open tabs, history and saved passwords are replaced by the backup's, then AndroidCraft restarts.",
                 "Restore",
             ) {
+                Tabs.sessionFrozen = true
                 U.bg {
                     var n = 0
                     History.closeDb()

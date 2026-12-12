@@ -17,6 +17,12 @@ object History {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, a: Int, b: Int) {}
+
+        override fun onOpen(db: SQLiteDatabase) {
+            // A site's visits found at once (the start page's most visited sites). Made here, not
+            // with a new version number: an older AndroidCraft can still open the file.
+            if (!db.isReadOnly) db.execSQL("CREATE INDEX IF NOT EXISTS visits_host_t ON visits(host, t)")
+        }
     }
 
     private val db by lazy { Db().writableDatabase }
@@ -108,9 +114,11 @@ object History {
         val out = JSONArray()
         try {
             val c = db.rawQuery(
-                "SELECT v.host, COUNT(*) AS k, (SELECT url FROM visits w WHERE w.host=v.host ORDER BY t DESC LIMIT 1), " +
-                    "(SELECT title FROM visits w WHERE w.host=v.host AND title IS NOT NULL ORDER BY t DESC LIMIT 1), i.icon " +
-                    "FROM visits v LEFT JOIN icons i ON i.host=v.host WHERE v.t>? GROUP BY v.host ORDER BY k DESC LIMIT ?",
+                // (The latest address, title and icon only for the sites shown, not for every site.)
+                "SELECT g.host, g.k, (SELECT url FROM visits w WHERE w.host=g.host ORDER BY t DESC LIMIT 1), " +
+                    "(SELECT title FROM visits w WHERE w.host=g.host AND title IS NOT NULL ORDER BY t DESC LIMIT 1), " +
+                    "(SELECT icon FROM icons i WHERE i.host=g.host) " +
+                    "FROM (SELECT host, COUNT(*) AS k FROM visits WHERE t>? GROUP BY host ORDER BY k DESC LIMIT ?) g ORDER BY g.k DESC",
                 arrayOf((System.currentTimeMillis() - 90L * 86_400_000).toString(), (n + hidden.size).toString()),
             )
             while (c.moveToNext() && out.length() < n) {

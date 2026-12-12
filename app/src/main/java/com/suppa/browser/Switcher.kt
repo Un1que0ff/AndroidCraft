@@ -28,6 +28,14 @@ object Switcher {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun init(stage: FrameLayout) {
+        this.stage = stage
+    }
+
+    private lateinit var stage: FrameLayout
+
+    /** Its page is made once the first page has loaded (not while AndroidCraft starts), or when first needed. */
+    fun ensure() {
+        if (::view.isInitialized) return
         view = WebView(stage.context).apply {
             settings.javaScriptEnabled = true
             setBackgroundColor(Color.parseColor(Prefs.color("bg")))
@@ -40,6 +48,7 @@ object Switcher {
         Bridge.attach(view) { _, _, text -> onMessage(text) }
         stage.addView(view, FrameLayout.LayoutParams(-1, -1))
         load()
+        MainActivity.act.relayout()
     }
 
     private fun load() {
@@ -54,6 +63,7 @@ object Switcher {
 
     fun open() {
         if (shown) return
+        ensure()
         Find.close()
         Gestures.hideIndicator()
         MainActivity.act.hideKeyboard()
@@ -84,6 +94,7 @@ object Switcher {
     }
 
     fun theme() {
+        if (!ready()) return
         if (loadedScale != Bridge.scale()) load()
         view.setBackgroundColor(Color.parseColor(Prefs.color("bg")))
         if (!ready) return
@@ -106,7 +117,7 @@ object Switcher {
                 U.obj(
                     "id" to t.id, "index" to i, "t" to Bar.tabTitle(t), "u" to (if (NewTab.isNewTab(t.url)) "" else t.url),
                     "f" to fav, "inc" to t.incognito, "g" to t.group, "s" to (if (t.loading) "loading" else if (t.view == null) "unloaded" else ""),
-                    "th" to (if (t.thumb != null) "https://suppa.ui/thumb/${t.id}?v=${t.thumbVer}" else ""),
+                    "th" to (if (t.hasThumb) "https://suppa.ui/thumb/${t.id}?v=${t.thumbVer}" else ""),
                 ),
             )
         }

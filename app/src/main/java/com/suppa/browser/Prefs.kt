@@ -143,8 +143,11 @@ object Prefs {
 
     fun isAllowed(host: String): Boolean {
         val h = host.removePrefix("www.")
-        return h.isNotEmpty() && allow.any { h == it || h.endsWith(".$it") }
+        return h.isNotEmpty() && allow.any { sameOrSub(h, it) }
     }
+
+    /** [h] is [d] or a part of it ("a.example.com" of "example.com"), without making new strings. */
+    private fun sameOrSub(h: String, d: String) = h == d || (h.length > d.length && h.endsWith(d) && h[h.length - d.length - 1] == '.')
 
     fun toggleAllow(host: String) {
         val h = host.removePrefix("www.")
@@ -155,7 +158,7 @@ object Prefs {
     /** [host] or a site it belongs to is in [list] ("example.com" covers "www.example.com"). */
     fun hostIn(list: List<String>, host: String): Boolean {
         val h = host.removePrefix("www.")
-        return h.isNotEmpty() && list.any { h == it || h.endsWith(".$it") }
+        return h.isNotEmpty() && list.any { sameOrSub(h, it) }
     }
 
     /** The phone's own accent colour (Material You), for the "system accent" swatch. */

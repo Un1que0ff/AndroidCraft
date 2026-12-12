@@ -72,18 +72,27 @@ hook();})();</script>"""
 
     /** Answers requests for AndroidCraft's own pages; null for everything else. */
     fun serve(url: String, chrome: Boolean = false): WebResourceResponse? {
+        // (Every request of every page comes here first: the others leave at once.)
+        if (!url.startsWith("https://suppa.")) return null
         val uri = Uri.parse(url)
         val host = uri.host ?: return null
         if (uri.scheme != "https" || !host.startsWith("suppa.")) return null
         val path = (uri.path ?: "/").trimStart('/')
         // The interface languages, for every page.
-        if (path == "i18n.js" || path == "lang.json") return file(path)
+        if (path == "lang.json") return langJson()
+        if (path == "i18n.js") return file(path)
         return when (host) {
             "suppa.ui" -> {
                 if (path.startsWith("thumb/")) {
                     val id = path.removePrefix("thumb/").toIntOrNull() ?: 0
                     val bytes = Tabs.thumbFor(id) ?: return notFound()
                     return WebResourceResponse("image/jpeg", null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
+                }
+                if (path == "adblock.css") {
+                    // (Its address changes with it: Chromium may keep it.)
+                    val b = AdBlock.genericCssBytes()
+                    val cache = if (b.isEmpty()) "no-store" else "max-age=31536000, immutable"
+                    return WebResourceResponse("text/css", "utf-8", 200, "OK", mapOf("Cache-Control" to cache), ByteArrayInputStream(b))
                 }
                 val name = path.ifEmpty { "ui.html" }
                 if (name.endsWith(".html")) html(page(name), true) else file(name)
@@ -146,6 +155,20 @@ hook();})();</script>"""
             else -> "text/plain"
         }
         return WebResourceResponse(mime, if (mime.startsWith("text") || mime.endsWith("json") || mime.endsWith("javascript")) "utf-8" else null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
+    }
+
+    private val langs = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /** The scripts folder changed (lang.json may be the user's own now). */
+    fun forget() = langs.clear()
+
+    /**
+     * Only the texts of the language in use (lang.json has all five: each page would read and
+     * parse five times as much). A new language restarts AndroidCraft.
+     */
+    private fun langJson(): WebResourceResponse {
+        val bytes = langs.getOrPut(I18n.lang()) { I18n.pageTexts(I18n.lang()).toByteArray() }
+        return WebResourceResponse("application/json", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
     }
 
     private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))

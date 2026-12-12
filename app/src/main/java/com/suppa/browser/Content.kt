@@ -57,8 +57,13 @@ document.addEventListener('DOMContentLoaded',fix);window.addEventListener('load'
                 val allow = U.jarr(Prefs.allow)
                 sb.append("\n;(function(){var h=location.hostname.replace(/^www\\./,'');var A=$allow;")
                 sb.append("if(A.some(function(a){return h===a||h.slice(-a.length-1)==='.'+a;}))return;")
-                sb.append("var s=document.createElement('style');s.textContent=${U.jsStr(css)};")
-                sb.append("(document.head||document.documentElement).appendChild(s);})();")
+                // A style sheet that AndroidCraft serves: Chromium reads it once for every frame and
+                // tab (a <style> with the same text was read again in each frame: slow pages). A site
+                // whose rules (CSP) refuse it gets the text through suppaPage instead.
+                sb.append("var l=document.createElement('link');l.rel='stylesheet';l.href='${AdBlock.CSS_URL}?v=${AdBlock.cssVersion()}';")
+                sb.append("l.setAttribute('blocking','render');")
+                sb.append("l.onerror=function(){l.remove();try{window.suppaPage.postMessage('{\"t\":\"adcss\"}');}catch(e){}};")
+                sb.append("(document.head||document.documentElement).appendChild(l);})();")
             }
         }
         sb.append("\n;window.__acGoogle={webOnly:${Prefs.webOnly},accent:${U.jsStr(Prefs.accentColor())}};")
@@ -141,6 +146,11 @@ document.addEventListener('DOMContentLoaded',fix);window.addEventListener('load'
                         if (items.length() > 0) reply.postMessage(U.obj("t" to "pw_fill", "items" to items).toString())
                     }
                     if (isMain) Downloads.pageReady(tab, reply)
+                }
+                // The ad-hiding style sheet was refused by the site's rules (CSP): its text instead.
+                "adcss" -> if (Prefs.adblock && !Prefs.isAllowed(U.hostOf(tab.url)) && host.isNotEmpty()) {
+                    val css = AdBlock.genericCss()
+                    if (css.isNotEmpty()) reply.postMessage(U.obj("t" to "css", "css" to css).toString())
                 }
                 "pw_submit" -> if (Prefs.savePasswords && !tab.incognito && originStr.startsWith("http")) {
                     Passwords.offerSave(originStr, view.url ?: originStr, m.optString("user"), m.optString("pass"))

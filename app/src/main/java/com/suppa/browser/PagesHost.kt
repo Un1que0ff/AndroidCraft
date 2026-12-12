@@ -63,6 +63,8 @@ object PagesHost {
         }
     }
 
+    @Volatile private var histAsked = 0
+
     fun onMessage(t: Tab, view: WebView, host: String, json: String) {
         val v = try { JSONObject(json) } catch (_: Exception) { return }
         val cmd = v.optString("cmd")
@@ -77,7 +79,12 @@ object PagesHost {
             host == "suppa.settings" && cmd == "pw" -> Passwords.onPage(view, v)
             host == "suppa.settings" && cmd == "af" -> Autofill.onPage(view, v)
             host == "suppa.settings" && cmd == "sync" -> Sync.onPage(view, v)
-            host == "suppa.history" && cmd == "list" -> reply(History.listJson(v.optString("q"), v.optInt("offset"), 200))
+            host == "suppa.history" && cmd == "list" -> {
+                // (A search through all the history: not on the main thread. An answer that a newer
+                // search, typed meanwhile, replaces is dropped.)
+                val n = ++histAsked
+                U.bg { History.listJson(v.optString("q"), v.optInt("offset"), 200).let { if (n == histAsked) reply(it) } }
+            }
             host == "suppa.history" && cmd == "delete" -> {
                 History.delete(v.optJSONArray("items"))
                 reply("{\"type\":\"hist_changed\"}")

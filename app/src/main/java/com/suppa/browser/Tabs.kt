@@ -47,14 +47,42 @@ class Tab(val id: Int, var url: String, val incognito: Boolean) {
     var blocked = 0
     var openerId = 0
     /** Its back/forward pages from last time (saved WebView state), until its page loads again. */
-    var history: ByteArray? = null
+    var history: ByteArray?
+        @Synchronized get() {
+            historySrc?.let { f ->
+                historySrc = null
+                historyBytes = Tabs.readHistory(f, url)
+            }
+            return historyBytes
+        }
+        @Synchronized set(v) { historySrc = null; historyBytes = v }
+    private var historyBytes: ByteArray? = null
+    /** Its saved pages' file, read only when needed (at start, no tab's file is read). */
+    private var historySrc: File? = null
+    @Synchronized fun historyFrom(f: File) { historySrc = f; historyBytes = null }
+    /** Its saved pages are still only in their file (not read yet). */
+    @Synchronized fun historyPending() = historySrc != null
     /** Plays sound now (page.js): pages keep running while AndroidCraft is in the background. */
     var playing = false
     var lastActive = System.currentTimeMillis()
     var desktop = false
     /** Its view was made for dark pages (Dark websites on, dark theme). */
     var darkView = false
-    var thumb: ByteArray? = null
+    /** Its picture (read from [thumbFile] the first time it is needed: not every tab's at start). */
+    var thumb: ByteArray?
+        @Synchronized get() {
+            thumbSrc?.let { f ->
+                thumbSrc = null
+                thumbBytes = try { f.readBytes() } catch (_: Exception) { null }
+            }
+            return thumbBytes
+        }
+        @Synchronized set(v) { thumbSrc = null; thumbBytes = v }
+    private var thumbBytes: ByteArray? = null
+    private var thumbSrc: File? = null
+    @Synchronized fun thumbFrom(f: File) { thumbSrc = f; thumbBytes = null }
+    /** It has a picture (without reading its file). */
+    val hasThumb: Boolean @Synchronized get() = thumbSrc != null || thumbBytes != null
     /** Its picture's file in files/thumbs (kept when the tab is unloaded or AndroidCraft restarts). */
     var thumbFile = ""
     var thumbVer = 0
@@ -432,6 +460,7 @@ object Tabs {
     private fun destroyView(t: Tab) {
         val v = t.view ?: return
         t.view = null
+        viewTab.remove(v)
         t.scripts.clear()
         upgraded.remove(v)
         pageUrl.remove(v)
@@ -527,6 +556,7 @@ object Tabs {
         act.timersFor(v)
         if (t.incognito && !useIncognitoProfile(v)) U.log("incognito tab shares cookies (WebView without profiles)")
         t.view = v
+        viewTab[v] = t
         v.setBackgroundColor(android.graphics.Color.parseColor(Prefs.color("bg")))
         with(v.settings) {
             javaScriptEnabled = true
@@ -671,8 +701,9 @@ object Tabs {
             val url = req.url.toString()
             Bridge.serve(url)?.let { return it }
             if (req.isForMainFrame) return null
-            val t = tabs.firstOrNull { it.view === view } ?: return null
             if (!Prefs.adblock) return null
+            // (This thread is not the main one: the list of tabs may be changing right now.)
+            val t = viewTab[view] ?: return null
             val page = pageUrl[view] ?: return null
             if (Prefs.isAllowed(U.hostOf(page))) return null
             if (AdBlock.shouldBlock(url, page, req.requestHeaders["Accept"] ?: "")) {
@@ -703,7 +734,7 @@ object Tabs {
 
         override fun onPageFinished(view: WebView, url: String) {
             val t = tabOf(view) ?: return
-            if (t === activeTab()) Gestures.loaded()
+            if (t === activeTab()) { Gestures.loaded(); MainActivity.act.warm() }
             if (url.startsWith("https:") && upgraded[view]?.let { U.siteOf(it) == U.siteOf(url) } == true) upgraded.remove(view)
             t.loading = false
             t.progress = 100
@@ -812,6 +843,7 @@ object Tabs {
 
     /** The main-frame address of each view (read on the request thread). */
     private val pageUrl = java.util.concurrent.ConcurrentHashMap<WebView, String>()
+    private val viewTab = java.util.concurrent.ConcurrentHashMap<WebView, Tab>()
 
     /** The video on full screen ends (Back, a link from another app). */
     fun exitVideo() {
@@ -958,16 +990,15 @@ object Tabs {
         val w = src.width()
         val h = src.height()
         val scale = 360f / w
-        val bmp = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) } catch (_: Throwable) { done?.invoke(); return }
+        // Copied straight at its small size (scaled while copied: no full-screen picture to make and shrink).
+        val bmp = try { Bitmap.createBitmap(360, (h * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888) } catch (_: Throwable) { done?.invoke(); return }
         try {
             PixelCopy.request(MainActivity.act.window, src, bmp, { res ->
                 if (res == PixelCopy.SUCCESS) {
                     U.bg {
-                        val small = Bitmap.createScaledBitmap(bmp, 360, (h * scale).toInt().coerceAtLeast(1), true)
                         val out = ByteArrayOutputStream()
-                        small.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 72, out)
                         bmp.recycle()
-                        small.recycle()
                         val bytes = out.toByteArray()
                         // Stored right away (never an incognito page): the grid keeps the picture
                         // after the page is unloaded, and after a restart or an update.
@@ -1148,9 +1179,30 @@ object Tabs {
 
     private fun sessionFile() = File(U.dataDir(), "session.txt")
 
+    private val sessionNext = java.util.concurrent.atomic.AtomicReference<String?>()
+    private val sessionLock = Any()
+
+    /** A backup is being restored: its session.txt is never overwritten on the way out. */
+    @Volatile var sessionFrozen = false
+
+    private fun writeSession(text: String, now: Boolean) {
+        if (sessionFrozen) return
+        sessionNext.set(text)
+        val w = { synchronized(sessionLock) { sessionNext.getAndSet(null)?.let { if (!sessionFrozen) U.writeAtomic(sessionFile(), it) } } }
+        if (now) w() else U.bg { w() }
+    }
+
     private val filesLock = Any()
 
     private fun thumbsDir() = File(U.ctx.filesDir, "thumbs")
+
+    /** A tab's saved pages from its file (only if they are this same page's: the tabs may have moved). */
+    // (No lock: a save reads every tab's file before it writes the files again.)
+    fun readHistory(f: File, url: String): ByteArray? = try {
+        val b = f.readBytes()
+        val n = java.nio.ByteBuffer.wrap(b, 0, 4).int
+        if (n in 0..b.size - 4 && String(b, 4, n) == url) b.copyOfRange(4 + n, b.size) else null
+    } catch (_: Exception) { null }
 
     /** [sync]: written before this returns (AndroidCraft is about to close, e.g. for an update). */
     fun saveSession(full: Boolean = true, sync: Boolean = false) {
@@ -1170,13 +1222,16 @@ object Tabs {
             if (t.title.isNotEmpty()) sb.append("#tabtitle\t$i\t${t.title.replace('\t', ' ').replace('\n', ' ')}\n")
             if (t.thumbFile.isNotEmpty()) sb.append("#tabthumb\t$i\t${t.thumbFile}\n")
         }
-        U.writeAtomic(sessionFile(), sb.toString())
+        // While you browse: written in the background (the newest list wins). On the way out: now.
+        writeSession(sb.toString(), now = full || sync)
         if (!full) return
         // Each tab's earlier pages, so Back still goes back after a restart. Each file starts
         // with the tab's address, so it is only given back to that same page.
-        val hist = normal.map { t -> historyOf(t)?.let { t.url to it } }
+        // (Pages of a tab not opened since the start are still only in their file: read on the way.)
+        val later = normal.filter { it.view == null && it.historyPending() }.toHashSet()
+        val hist = normal.map { t -> if (t in later) null else historyOf(t)?.let { t.url to it } }
         // A picture that has no file yet (from before 0.5.8): it gets one now.
-        val missing = normal.filter { it.thumb != null && it.thumbFile.isEmpty() }.map { t ->
+        val missing = normal.filter { it.thumbFile.isEmpty() && it.thumb != null }.map { t ->
             t.thumbFile = "t${System.currentTimeMillis()}_${t.id}.jpg"
             t.thumbFile to t.thumb!!
         }
@@ -1184,16 +1239,20 @@ object Tabs {
             // (Their names go into session.txt too.)
             val i0 = sb.length
             normal.forEachIndexed { i, t -> if (missing.any { it.first == t.thumbFile }) sb.append("#tabthumb\t$i\t${t.thumbFile}\n") }
-            if (sb.length > i0) U.writeAtomic(sessionFile(), sb.toString())
+            if (sb.length > i0) writeSession(sb.toString(), now = true)
         }
         val keep = normal.map { it.thumbFile }.filter { it.isNotEmpty() }.toSet()
         val hdir = File(U.ctx.filesDir, "history")
         val dir = thumbsDir()
         val write = {
+            // (Read before any file is written again.)
+            val all = if (later.isEmpty()) hist else hist.mapIndexed { i, h ->
+                h ?: normal[i].takeIf { it in later }?.let { t -> t.history?.let { t.url to it } }
+            }
             synchronized(filesLock) {
                 hdir.mkdirs()
                 hdir.listFiles()?.forEach { it.delete() }
-                hist.forEachIndexed { i, h ->
+                all.forEachIndexed { i, h ->
                     if (h != null && h.second.size < 2_000_000) {
                         val url = h.first.toByteArray()
                         File(hdir, "$i.bin").writeBytes(java.nio.ByteBuffer.allocate(4).putInt(url.size).array() + url + h.second)
@@ -1219,20 +1278,18 @@ object Tabs {
         val activeIdx = lines.firstOrNull()?.trim()?.toIntOrNull() ?: 0
         val urls = lines.drop(1).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
         if (urls.isEmpty()) return false
-        val dir = File(U.ctx.cacheDir, "thumbs")
+        // (Pictures of AndroidCraft before 0.5.8, in the cache.)
+        val dir = File(U.ctx.cacheDir, "thumbs").takeIf { it.isDirectory }
+        // Their files are only noted here: each is read when its tab needs it (a quicker start).
+        val hdir = File(U.ctx.filesDir, "history")
+        val saved = hdir.list()?.toHashSet() ?: emptySet<String>()
         urls.forEachIndexed { i, u ->
             val t = Tab(nextId++, u, false)
-            File(dir, "$i.jpg").takeIf { it.isFile }?.let { t.thumb = it.readBytes() }
-            File(U.ctx.filesDir, "history/$i.bin").takeIf { it.isFile }?.let { f ->
-                t.history = try {
-                    val b = f.readBytes()
-                    val n = java.nio.ByteBuffer.wrap(b, 0, 4).int
-                    // Only this tab's own pages (the tabs may have moved since).
-                    if (n in 0..b.size - 4 && String(b, 4, n) == u) b.copyOfRange(4 + n, b.size) else null
-                } catch (_: Exception) { null }
-            }
+            if (dir != null) File(dir, "$i.jpg").takeIf { it.isFile }?.let { t.thumbFrom(it) }
+            if ("$i.bin" in saved) t.historyFrom(File(hdir, "$i.bin"))
             tabs.add(t)
         }
+        val thumbs = thumbsDir().list()?.toHashSet() ?: emptySet<String>()
         for (line in lines.filter { it.startsWith("#") }) {
             val p = line.split('\t')
             when (p.firstOrNull()) {
@@ -1249,9 +1306,9 @@ object Tabs {
                 "#tabtitle" -> if (p.size >= 3) p[1].toIntOrNull()?.let { tabs.getOrNull(it)?.title = p.drop(2).joinToString(" ") }
                 "#tabthumb" -> if (p.size == 3 && !p[2].contains('/')) p[1].toIntOrNull()?.let { i ->
                     val t = tabs.getOrNull(i) ?: return@let
-                    File(thumbsDir(), p[2]).takeIf { it.isFile }?.let { f ->
-                        t.thumb = try { f.readBytes() } catch (_: Exception) { null }
-                        if (t.thumb != null) t.thumbFile = p[2]
+                    if (p[2] in thumbs) {
+                        t.thumbFrom(File(thumbsDir(), p[2]))
+                        t.thumbFile = p[2]
                     }
                 }
             }

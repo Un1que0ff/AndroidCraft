@@ -224,6 +224,8 @@ object Scripts {
         val mask = android.os.FileObserver.CLOSE_WRITE or android.os.FileObserver.MOVED_TO or android.os.FileObserver.DELETE or android.os.FileObserver.CREATE
         observer = object : android.os.FileObserver(listOf(dir, java.io.File(dir, "filters"), java.io.File(dir, "userscripts")), mask) {
             override fun onEvent(event: Int, path: String?) {
+                U.forgetScripts()
+                Bridge.forget()
                 U.ui {
                     if (!Bar.updateAvailable) {
                         U.log("scripts folder changed - Update button lit")

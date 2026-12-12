@@ -93,6 +93,11 @@ object Popup {
     @SuppressLint("SetJavaScriptEnabled")
     fun init(stage: FrameLayout) {
         this.stage = stage
+    }
+
+    /** Its page is made once the first page has loaded (not while AndroidCraft starts), or when first needed. */
+    fun ensure() {
+        if (::view.isInitialized) return
         scrim = View(stage.context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             visibility = View.GONE
@@ -123,6 +128,7 @@ object Popup {
 
     /** Theme changed: the next menu uses it; a new interface scale reloads the page. */
     fun theme() {
+        if (!::view.isInitialized) return
         if (loadedScale != Bridge.scale()) load()
         view.setBackgroundColor(Color.TRANSPARENT)
     }
@@ -167,6 +173,7 @@ object Popup {
             return
         }
         if (onPick != null) finish(null, notify = true)
+        ensure()
         this.key = key
         ax = x
         ay = y
@@ -183,6 +190,7 @@ object Popup {
 
     /** Replaces the items of the open menu (after a reorder). */
     fun refresh(items: List<Item>) {
+        if (!::view.isInitialized) return
         Bridge.send(view, U.obj("type" to "items", "items" to JSONArray().apply { items.forEach { put(it.json()) } }).toString())
     }
 
@@ -194,9 +202,11 @@ object Popup {
             hiddenAt = System.currentTimeMillis()
         }
         visible = false
-        view.visibility = View.INVISIBLE
-        scrim.visibility = View.GONE
-        Bridge.send(view, "{\"type\":\"hide\"}")
+        if (::view.isInitialized) {
+            view.visibility = View.INVISIBLE
+            scrim.visibility = View.GONE
+            Bridge.send(view, "{\"type\":\"hide\"}")
+        }
         val cb = onPick
         onPick = null
         onReorder = null

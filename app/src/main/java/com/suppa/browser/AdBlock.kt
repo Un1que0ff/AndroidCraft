@@ -59,13 +59,29 @@ object AdBlock {
 
     private class Rule(
         val pattern: String, val hostAnchor: Boolean, val start: Boolean, val end: Boolean,
-        val party: Int, val domains: Set<String>?, val notDomains: Set<String>?, val types: Set<String>?, val notTypes: Set<String>?,
-    )
+        val party: Int, val domains: Hosts?, val notDomains: Hosts?, val types: Set<String>?, val notTypes: Set<String>?,
+    ) {
+        /** The start of the pattern up to its first * or ^ (an unanchored rule is tried where it appears). */
+        val lit: String = pattern.takeWhile { it != '*' && it != '^' }
+    }
+
+    /**
+     * Host names. [wild]: some are "name.*" (that name in every country); only then are
+     * those forms of a host looked up (making them for every request was most of the work).
+     */
+    private class Hosts : HashSet<String>() {
+        var wild = false
+
+        override fun add(element: String): Boolean {
+            if (element.endsWith(".*")) wild = true
+            return super.add(element)
+        }
+    }
 
     private class Engine {
-        val blockHosts = HashSet<String>()
-        val allowHosts = HashSet<String>()
-        val docAllow = HashSet<String>()
+        val blockHosts = Hosts()
+        val allowHosts = Hosts()
+        val docAllow = Hosts()
         val block = HashMap<String, MutableList<Rule>>()
         val allow = HashMap<String, MutableList<Rule>>()
         val blockAny = mutableListOf<Rule>()
@@ -96,11 +112,13 @@ object AdBlock {
         U.bg {
             val missing = lists().any { !File(dir(), it.file).isFile }
             if (missing) download()
-            build()
+            // The blocker as built last time, when the lists are the same: read in a fraction
+            // of the time it takes to go through the lists again (every start).
+            if (missing || !loadSaved()) quietly { build() }
             val oldest = lists().minOfOrNull { File(dir(), it.file).lastModified() } ?: System.currentTimeMillis()
             if (System.currentTimeMillis() - oldest > MAX_AGE) {
                 download()
-                build()
+                quietly { build() }
             }
         }
     }
@@ -118,7 +136,7 @@ object AdBlock {
     fun listsChanged() {
         U.bg {
             if (lists().any { !File(dir(), it.file).isFile }) download(onlyMissing = true)
-            build()
+            quietly { build() }
         }
     }
 
@@ -149,6 +167,14 @@ object AdBlock {
         return ok
     }
 
+    /** Going through all the lists is long: it gives way to the screen and the pages meanwhile. */
+    private fun quietly(f: () -> Unit) {
+        val tid = android.os.Process.myTid()
+        val old = android.os.Process.getThreadPriority(tid)
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+        try { f() } finally { android.os.Process.setThreadPriority(old) }
+    }
+
     private fun build() {
         val t0 = System.currentTimeMillis()
         val e = Engine()
@@ -169,6 +195,41 @@ object AdBlock {
         ready = true
         U.log("ad blocker ready: ${e.rules} rules in ${System.currentTimeMillis() - t0} ms")
         U.ui { Content.invalidate() }
+        try {
+            save(e, File(dir(), SAVED), sourcesKey())
+        } catch (x: Exception) {
+            U.log("ad blocker: not saved: $x")
+            File(dir(), SAVED).delete()
+        }
+    }
+
+    private const val SAVED = "engine.bin"
+
+    /** What the blocker was built from: the lists (and their dates), your own rules, the options, this version. */
+    private fun sourcesKey(): String {
+        val sb = StringBuilder("v").append(U.version()).append(';')
+        for (l in lists()) File(dir(), l.file).let { sb.append(l.file).append(':').append(it.length()).append(':').append(it.lastModified()).append(';') }
+        val own = File(U.scriptsDir(), "filters").listFiles { f -> f.name.endsWith(".txt") }
+        own?.sortedBy { it.name }?.forEach { sb.append(it.name).append(':').append(it.length()).append(':').append(it.lastModified()).append(';') }
+        sb.append("spotify:").append(Prefs.spotifyAds)
+        return sb.toString()
+    }
+
+    private fun loadSaved(): Boolean {
+        val f = File(dir(), SAVED)
+        if (!f.isFile) return false
+        val t0 = System.currentTimeMillis()
+        val e = try {
+            load(f, sourcesKey())
+        } catch (x: Exception) {
+            U.log("ad blocker: saved copy unreadable: $x")
+            null
+        } ?: return false
+        engine = e
+        ready = true
+        U.log("ad blocker ready (saved): ${e.rules} rules in ${System.currentTimeMillis() - t0} ms")
+        U.ui { Content.invalidate() }
+        return true
     }
 
     // ---- parsing -------------------------------------------------------------------------
@@ -214,8 +275,8 @@ object AdBlock {
             val at = if (allow) unhide else hide
             val sel = line.substring(at + if (allow) 3 else 2).trim()
             if (sel.isEmpty() || sel.startsWith("+js") || sel.startsWith("^") || sel.startsWith("+")) return
-            val doms = line.substring(0, at).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-            if (PROCEDURAL.any { sel.contains(it) }) {
+            val doms = if (at == 0) emptyList() else line.substring(0, at).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            if (sel.indexOf(':') >= 0 && PROCEDURAL.any { sel.contains(it) }) {
                 // Only for the sites they name (uBlock syntax; page.js runs them).
                 val sites = doms.filter { !it.startsWith("~") }
                 if (sites.isEmpty() || sel.contains(":xpath(") || sel.contains(":-abp-")) return
@@ -248,8 +309,8 @@ object AdBlock {
             text = text.substring(0, dollar)
         }
         var party = -1
-        var domains: MutableSet<String>? = null
-        var notDomains: MutableSet<String>? = null
+        var domains: Hosts? = null
+        var notDomains: Hosts? = null
         var types: MutableSet<String>? = null
         var notTypes: MutableSet<String>? = null
         var isDoc = false
@@ -259,9 +320,9 @@ object AdBlock {
                 name == "third-party" || name == "3p" -> party = 1
                 name == "~third-party" || name == "1p" || name == "first-party" || name == "~3p" -> party = 0
                 name == "domain" || name == "from" -> for (d in o.substringAfter('=').split('|')) {
-                    if (d.startsWith("~")) (notDomains ?: HashSet<String>().also { notDomains = it }).add(d.drop(1))
+                    if (d.startsWith("~")) (notDomains ?: Hosts().also { notDomains = it }).add(d.drop(1))
                     // ("google.*" = google of every country: kept, else the rule would be for every site)
-                    else (domains ?: HashSet<String>().also { domains = it }).add(d)
+                    else (domains ?: Hosts().also { domains = it }).add(d)
                 }
                 name == "important" || name == "match-case" || name == "all" -> {}
                 (name == "document" || name == "doc") && exception -> isDoc = true
@@ -273,7 +334,7 @@ object AdBlock {
         val p = text.lowercase()
         if (p.isEmpty() || p == "*" || p == "|" || p == "||") return
         // Plain "||example.com^": a host list (fast).
-        val plainHost = p.startsWith("||") && p.endsWith("^") && p.length > 3 && p.substring(2, p.length - 1).all { it.isLetterOrDigit() || it == '.' || it == '-' }
+        val plainHost = p.startsWith("||") && p.endsWith("^") && p.length > 3 && (2 until p.length - 1).all { val c = p[it]; c.isLetterOrDigit() || c == '.' || c == '-' }
         if (isDoc) {
             if (plainHost) e.docAllow.add(p.substring(2, p.length - 1))
             return
@@ -384,41 +445,60 @@ object AdBlock {
         return !end || si == s.length
     }
 
+    /** The site a host belongs to: "a.b.example.com" -> "example.com", "x.example.co.uk" -> "example.co.uk". */
     private fun base(h: String): String {
-        val p = h.split('.')
-        if (p.size <= 2) return h
-        return if (p[p.size - 2].length <= 3 && p.last().length == 2) p.takeLast(3).joinToString(".") else p.takeLast(2).joinToString(".")
+        val last = h.lastIndexOf('.')
+        if (last < 0) return h
+        val prev = h.lastIndexOf('.', last - 1)
+        if (prev < 0) return h
+        val from = if (last - prev - 1 <= 3 && h.length - last - 1 == 2) h.lastIndexOf('.', prev - 1) else prev
+        return if (from < 0) h else h.substring(from + 1)
     }
 
-    private fun hostIn(host: String, set: Set<String>): Boolean {
+    /** The host or one of its parent domains is in [set] (also as "name.*", if the set has those). */
+    private fun hostIn(host: String, set: Hosts): Boolean {
         if (set.isEmpty()) return false
-        var h = host
+        var i = 0
         while (true) {
+            val h = if (i == 0) host else host.substring(i)
             if (h in set) return true
-            if (wildForms(h).any { it in set }) return true
-            val i = h.indexOf('.')
-            if (i < 0) return false
-            h = h.substring(i + 1)
+            if (set.wild && wildIn(h, set)) return true
+            val d = host.indexOf('.', i)
+            if (d < 0) return false
+            i = d + 1
         }
+    }
+
+    private fun wildIn(h: String, set: Set<String>): Boolean {
+        val last = h.lastIndexOf('.')
+        if (last <= 0) return false
+        if (h.substring(0, last) + ".*" in set) return true
+        val prev = h.lastIndexOf('.', last - 1)
+        return prev > 0 && last - prev - 1 <= 3 && h.substring(0, prev) + ".*" in set
     }
 
     /** "google.lt" -> "google.*"; "google.co.uk" -> "google.co.*", "google.*" (uBlock's every-country names). */
     private fun wildForms(h: String): List<String> {
-        val p = h.split('.')
-        if (p.size < 2) return emptyList()
-        val one = p.dropLast(1).joinToString(".") + ".*"
-        return if (p.size >= 3 && p[p.size - 2].length <= 3) listOf(one, p.dropLast(2).joinToString(".") + ".*") else listOf(one)
+        val last = h.lastIndexOf('.')
+        if (last <= 0) return emptyList()
+        val one = h.substring(0, last) + ".*"
+        val prev = h.lastIndexOf('.', last - 1)
+        return if (prev > 0 && last - prev - 1 <= 3) listOf(one, h.substring(0, prev) + ".*") else listOf(one)
     }
+
+    private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp")
+    private val FONT_EXT = setOf("woff", "woff2", "ttf", "otf", "eot")
+    private val MEDIA_EXT = setOf("mp4", "webm", "mp3", "m3u8", "ts", "ogg", "m4a")
 
     private fun guessType(url: String, accept: String): String {
         val path = url.substringBefore('?').substringBefore('#')
         val ext = path.substringAfterLast('/').substringAfterLast('.', "")
         return when {
-            accept.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp") -> "image"
+            accept.startsWith("image/") || ext in IMAGE_EXT -> "image"
             accept.startsWith("text/css") || ext == "css" -> "stylesheet"
             ext == "js" || ext == "mjs" -> "script"
-            ext in setOf("woff", "woff2", "ttf", "otf", "eot") -> "font"
-            ext in setOf("mp4", "webm", "mp3", "m3u8", "ts", "ogg", "m4a") -> "media"
+            ext in FONT_EXT -> "font"
+            ext in MEDIA_EXT -> "media"
             accept.startsWith("text/html") -> "subdocument"
             else -> "xmlhttprequest"
         }
@@ -447,7 +527,7 @@ object AdBlock {
         }
         if (r.start) return match(p, 0, url, 0, r.end)
         // Unanchored: wherever the first literal part appears.
-        val lit = p.takeWhile { it != '*' && it != '^' }
+        val lit = r.lit
         if (lit.isEmpty()) {
             for (i in 0..url.length) if (match(p, 0, url, i, r.end)) return true
             return false
@@ -478,15 +558,24 @@ object AdBlock {
         return out
     }
 
+    /** What a page's requests share (a page makes dozens of them): worked out once. */
+    private class Page(val e: Engine, val url: String, val host: String, val base: String, val off: Boolean)
+
+    @Volatile private var lastPage: Page? = null
+
     /** A request of a page (not the page itself): blocked? Called on the network thread. */
     fun shouldBlock(rawUrl: String, pageUrl: String, accept: String): Boolean {
         val e = engine ?: return false
         if (!rawUrl.startsWith("http")) return false
+        val pg = lastPage?.takeIf { it.e === e && it.url == pageUrl } ?: U.hostOf(pageUrl).let { h ->
+            Page(e, pageUrl, h, base(h), hostIn(h, e.docAllow)).also { lastPage = it }
+        }
+        if (pg.off) return false
         val url = rawUrl.lowercase()
         val host = U.hostOf(url)
-        val pageHost = U.hostOf(pageUrl)
-        if (host.isEmpty() || hostIn(pageHost, e.docAllow)) return false
-        val third = base(host) != base(pageHost)
+        val pageHost = pg.host
+        if (host.isEmpty()) return false
+        val third = base(host) != pg.base
         var typeCache: String? = null
         val type = { typeCache ?: guessType(url, accept).also { typeCache = it } }
         val toks = tokens(url)
@@ -494,6 +583,127 @@ object AdBlock {
         if (!blocked) return false
         if (hostIn(host, e.allowHosts)) return false
         return !anyRule(e.allow, e.allowAny, toks, url, host, pageHost, third, type)
+    }
+
+    // ---- the built blocker, saved ----------------------------------------------------------
+    // Only what matching needs. Each text is written once; later uses point back to it
+    // (rule options like "script" or a site name repeat thousands of times).
+
+    private const val MAGIC = 0x41434231   // "ACB1": a new number when this format changes
+
+    private class Out(val d: java.io.DataOutputStream) {
+        private val seen = HashMap<String, Int>()
+        fun str(s: String) {
+            val i = seen[s]
+            if (i != null) { d.writeInt(i); return }
+            seen[s] = seen.size
+            d.writeInt(-1)
+            d.writeUTF(s)
+        }
+        fun big(s: String) {
+            val b = s.toByteArray(Charsets.UTF_8)
+            d.writeInt(b.size)
+            d.write(b)
+        }
+        fun strs(c: Collection<String>?) {
+            if (c == null) { d.writeInt(-1); return }
+            d.writeInt(c.size)
+            for (x in c) str(x)
+        }
+        fun hosts(h: Hosts?) {
+            strs(h)
+            if (h != null) d.writeBoolean(h.wild)
+        }
+    }
+
+    private class In(val d: java.io.DataInputStream) {
+        private val seen = ArrayList<String>()
+        fun str(): String {
+            val i = d.readInt()
+            if (i >= 0) return seen[i]
+            return d.readUTF().also { seen.add(it) }
+        }
+        fun big(): String {
+            val b = ByteArray(d.readInt())
+            d.readFully(b)
+            return String(b, Charsets.UTF_8)
+        }
+        fun <C : MutableCollection<String>> strs(make: (Int) -> C): C? {
+            val n = d.readInt()
+            if (n < 0) return null
+            val c = make(n)
+            repeat(n) { c.add(str()) }
+            return c
+        }
+        fun hosts(): Hosts? = strs { Hosts() }?.also { it.wild = d.readBoolean() }
+    }
+
+    private fun save(e: Engine, f: File, key: String) {
+        val tmp = File(f.path + ".tmp")
+        java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(tmp), 1 shl 16)).use { d ->
+            val o = Out(d)
+            d.writeInt(MAGIC)
+            d.writeUTF(key)
+            d.writeInt(e.rules)
+            o.hosts(e.blockHosts); o.hosts(e.allowHosts); o.hosts(e.docAllow)
+            for (m in listOf(e.block, e.allow)) {
+                d.writeInt(m.size)
+                for ((k, list) in m) { o.str(k); d.writeInt(list.size); list.forEach { rule(o, it) } }
+            }
+            for (list in listOf(e.blockAny, e.allowAny)) { d.writeInt(list.size); list.forEach { rule(o, it) } }
+            o.strs(e.generic)
+            for (m in listOf<Map<String, Collection<String>>>(e.specific, e.specificAllow, e.procedural)) {
+                d.writeInt(m.size)
+                for ((k, v) in m) { o.str(k); o.strs(v) }
+            }
+            o.big(e.scriptletData)
+            o.big(e.genericCss)
+        }
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
+    private fun rule(o: Out, r: Rule) {
+        o.str(r.pattern)
+        o.d.writeByte((if (r.hostAnchor) 1 else 0) or (if (r.start) 2 else 0) or (if (r.end) 4 else 0))
+        o.d.writeByte(r.party)
+        o.hosts(r.domains); o.hosts(r.notDomains); o.strs(r.types); o.strs(r.notTypes)
+    }
+
+    private fun rule(i: In): Rule {
+        val pattern = i.str()
+        val flags = i.d.readByte().toInt()
+        val party = i.d.readByte().toInt()
+        return Rule(pattern, flags and 1 != 0, flags and 2 != 0, flags and 4 != 0, party, i.hosts(), i.hosts(), i.strs { HashSet(it * 2) }, i.strs { HashSet(it * 2) })
+    }
+
+    /** The saved blocker, or null when it was built from other lists (or is from another version). */
+    private fun load(f: File, key: String): Engine? {
+        java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(f), 1 shl 16)).use { d ->
+            if (d.readInt() != MAGIC || d.readUTF() != key) return null
+            val i = In(d)
+            val e = Engine()
+            e.rules = d.readInt()
+            for (h in listOf(e.blockHosts, e.allowHosts, e.docAllow)) {
+                val n = d.readInt()
+                repeat(n) { h.add(i.str()) }
+                if (n >= 0) h.wild = d.readBoolean()
+            }
+            for (m in listOf(e.block, e.allow)) {
+                repeat(d.readInt()) {
+                    val k = i.str()
+                    val n = d.readInt()
+                    m[k] = ArrayList<Rule>(n).also { l -> repeat(n) { l.add(rule(i)) } }
+                }
+            }
+            for (list in listOf(e.blockAny, e.allowAny)) repeat(d.readInt()) { list.add(rule(i)) }
+            i.strs { e.generic }
+            repeat(d.readInt()) { val k = i.str(); e.specific[k] = i.strs { ArrayList(it) }!! }
+            repeat(d.readInt()) { val k = i.str(); e.specificAllow[k] = i.strs { HashSet(it * 2) }!! }
+            repeat(d.readInt()) { val k = i.str(); e.procedural[k] = i.strs { ArrayList(it) }!! }
+            e.scriptletData = i.big()
+            e.genericCss = i.big()
+            return e
+        }
     }
 
     // ---- element hiding ------------------------------------------------------------------
@@ -545,6 +755,20 @@ object AdBlock {
 
     /** Hiding rules for every site (added by the page script at document start). */
     fun genericCss(): String = engine?.genericCss ?: ""
+
+    /** Where pages load [genericCss] from (Bridge serves it). */
+    const val CSS_URL = "https://suppa.ui/adblock.css"
+
+    /** Changes with the style sheet: its address does too, so no frame keeps an old one. */
+    fun cssVersion(): String = engine?.genericCss?.let { Integer.toHexString(it.hashCode()) + "-" + it.length } ?: "0"
+
+    @Volatile private var cssBytes: Pair<Engine, ByteArray>? = null
+
+    fun genericCssBytes(): ByteArray {
+        val e = engine ?: return ByteArray(0)
+        cssBytes?.let { if (it.first === e) return it.second }
+        return e.genericCss.toByteArray().also { cssBytes = e to it }
+    }
 
     /** Hiding rules for one site (and its parent domains). */
     fun cosmeticCss(host: String): String {

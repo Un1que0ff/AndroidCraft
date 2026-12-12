@@ -103,7 +103,8 @@
   var timer = 0;
   function later() {
     if (done || timer) return;
-    timer = setTimeout(function () { timer = 0; scan(); }, 250);
+    // Banners come early: after 5 s a busy page is looked at once a second (less work).
+    timer = setTimeout(function () { timer = 0; scan(); }, Date.now() - started < 5000 ? 250 : 1000);
   }
 
   function start() {

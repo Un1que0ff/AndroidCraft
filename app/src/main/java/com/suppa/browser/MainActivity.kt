@@ -113,9 +113,26 @@ class MainActivity : Activity() {
         AdBlock.init()
         Links.init()
         Scripts.watch()
+        // The tabs screen and the menus are made once the first page is shown (it loads alone, quicker).
+        U.later(4000) { warm() }
         U.later(60_000) { Tabs.sleepTick() }
         Updater.onStart()
         U.later(2500) { askDefault() }
+    }
+
+    /** A view of the stage made later (the tabs screen): laid out like the others. */
+    fun relayout() = layoutStage()
+
+    private var warmed = false
+
+    /** Makes the tabs screen and the menus (a frame apart), so they open at once later. */
+    fun warm() {
+        if (warmed) return
+        warmed = true
+        U.later(300) {
+            Switcher.ensure()
+            U.later(300) { Popup.ensure() }
+        }
     }
 
     // ---- layout ------------------------------------------------------------------------
@@ -172,17 +189,19 @@ class MainActivity : Activity() {
      * whole stage while the bar is hidden.
      */
     private fun layoutStage() {
-        if (!::pages.isInitialized || !Switcher.ready()) return
+        if (!::pages.isInitialized) return
         val blp = Bar.view.layoutParams as FrameLayout.LayoutParams
         if (blp.bottomMargin != navInset) {
             blp.bottomMargin = navInset
             Bar.view.layoutParams = blp
         }
         // The tabs screen too: its buttons stay above the navigation bar.
-        val slp = Switcher.view.layoutParams as FrameLayout.LayoutParams
-        if (slp.bottomMargin != navInset) {
-            slp.bottomMargin = navInset
-            Switcher.view.layoutParams = slp
+        if (Switcher.ready()) {
+            val slp = Switcher.view.layoutParams as FrameLayout.LayoutParams
+            if (slp.bottomMargin != navInset) {
+                slp.bottomMargin = navInset
+                Switcher.view.layoutParams = slp
+            }
         }
         if (fullscreen) return
         // Hiding the bar on: the page is always laid out over the whole stage and only slid

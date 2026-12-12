@@ -1,7 +1,6 @@
 package com.suppa.browser
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -26,7 +25,8 @@ object U {
     /** The user's own scripts folder (files here override the built-in ones,
      *  like the scripts folder next to BrowserCraft.exe):
      *  Android/data/com.suppa.browser/files/scripts */
-    fun scriptsDir(): File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "scripts")
+    private val scripts by lazy { File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "scripts") }
+    fun scriptsDir(): File = scripts
 
     fun ui(f: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) f() else main.post(f)
@@ -66,20 +66,24 @@ object U {
     } catch (_: Exception) { try { logFile.readText().takeLast(20000) } catch (_: Exception) { "" } }
 
     /** A file of the scripts folder: the user's copy if there is one, else the built-in one. */
-    fun script(name: String): String? {
-        val own = File(scriptsDir(), name)
-        if (own.isFile) return try { own.readText() } catch (_: Exception) { null }
-        return try {
-            ctx.assets.open(name).bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun script(name: String): String? = scriptBytes(name)?.let { String(it, Charsets.UTF_8) }
+
+    /** Small files, kept once read: AndroidCraft's pages ask for the same ones again and again. */
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /** The scripts folder changed: its files are read again. */
+    fun forgetScripts() = kept.clear()
 
     fun scriptBytes(name: String): ByteArray? {
+        kept[name]?.let { return it }
         val own = File(scriptsDir(), name)
-        if (own.isFile) return try { own.readBytes() } catch (_: Exception) { null }
-        return try { ctx.assets.open(name).use { it.readBytes() } } catch (_: Exception) { null }
+        val b = if (own.isFile) {
+            try { own.readBytes() } catch (_: Exception) { null }
+        } else {
+            try { ctx.assets.open(name).use { it.readBytes() } } catch (_: Exception) { null }
+        }
+        if (b != null && b.size <= 256 * 1024) kept[name] = b
+        return b
     }
 
     fun readText(f: File): String? = try { if (f.isFile) f.readText() else null } catch (_: Exception) { null }
@@ -99,10 +103,40 @@ object U {
         }
     }
 
-    fun hostOf(url: String): String = try {
-        Uri.parse(url).host?.lowercase() ?: ""
-    } catch (_: Exception) {
-        ""
+    /**
+     * The host of an address, in lower case ("" if it has none, like about:, data: or blob:).
+     * Read straight from the text (no Uri object): it runs several times for every request
+     * of every page.
+     */
+    fun hostOf(url: String): String {
+        val colon = url.indexOf(':')
+        if (colon <= 0 || !url.startsWith("//", colon + 1)) return ""
+        for (k in 0 until colon) {
+            val c = url[k]
+            if (!(c.isLetterOrDigit() || c == '+' || c == '-' || c == '.')) return ""
+        }
+        val s = colon + 3
+        var e = s
+        while (e < url.length) {
+            val c = url[e]
+            if (c == '/' || c == '?' || c == '#') break
+            e++
+        }
+        val at = url.lastIndexOf('@', e - 1)
+        val a = if (at >= s) at + 1 else s
+        var b = e
+        if (a < b && url[a] == '[') {
+            val close = url.indexOf(']', a)
+            if (close in a until b) b = close + 1
+        } else {
+            val port = url.indexOf(':', a)
+            if (port in a until b) b = port
+        }
+        if (a >= b) return ""
+        var upper = false
+        for (k in a until b) if (url[k] in 'A'..'Z') { upper = true; break }
+        val h = url.substring(a, b)
+        return if (upper) h.lowercase() else h
     }
 
     fun siteOf(url: String): String = hostOf(url).removePrefix("www.")
