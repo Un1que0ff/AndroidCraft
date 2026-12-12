@@ -97,7 +97,7 @@
     border-radius: var(--r-btn); background: var(--g); color: var(--g-fg); font-weight: 600;
   }
   .gchip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gchip .c { opacity: .85; }
+  .gchip .c { opacity: .85; white-space: nowrap; flex: 0 0 auto; }
   .ghead .arrow { color: var(--muted); }
   .ghead.collapsed .gchip { opacity: .8; }
   .gchip input { width: 160px; height: 26px; border: 2px solid var(--accent); border-radius: 6px; background: var(--field); color: var(--fg); font: inherit; padding: 0 6px; outline: none; }
@@ -110,6 +110,20 @@
   }
   body.inc-mode #fab { background: var(--incognito); color: #fff; }
   #fab svg { width: 24px; height: 24px; }
+  /* A narrow screen (a small phone, or Settings -> Interface scale above 100%):
+     the counts say which list it is (incognito in its colour, as on the bar), the tiles keep room for their titles. */
+  @media (max-width: 359px) {
+    .tile .head { gap: 5px; padding: 0 2px 0 8px; }
+    .tile .x { flex-basis: 30px; height: 30px; }
+  }
+  @media (max-width: 299px) {
+    #top { gap: 4px; padding: 10px 8px; }
+    #top > button { width: 36px; min-width: 36px; padding: 0; }
+    #seg { gap: 2px; }
+    #seg button { font-size: 0; gap: 0; padding: 0 6px; }
+    #seg button .count { font-size: 9pt; }
+    #seg button.inc .count { background: var(--incognito); border-color: var(--incognito); color: #fff; }
+  }
 </style>
 </head>
 <body>
@@ -239,7 +253,8 @@ function render() {
   $('m-inc').classList.toggle('on', S.inc);
   $('c-normal').textContent = S.count;
   $('c-inc').textContent = S.count_inc;
-  $('grid').style.setProperty('--cols', window.innerWidth >= 900 ? 4 : window.innerWidth >= 560 ? 3 : 2);
+  // (One column on a very narrow screen: two would leave no room for the titles.)
+  $('grid').style.setProperty('--cols', window.innerWidth >= 900 ? 4 : window.innerWidth >= 560 ? 3 : window.innerWidth >= 260 ? 2 : 1);
   const groups = new Map(S.groups.map((g) => [g.id, g]));
   const list = S.tabs.filter((t) => t.inc === S.inc);
   const seq = [];

@@ -74,20 +74,8 @@ class PageView(ctx: Context) : WebView(ctx) {
         try { pass(m) } finally { m.recycle() }
     }
 
-    /** The touch the page is handling right now (for the scroll check: which touch moved it). */
-    private var handling: String? = null
-
-    /** Gives the page a touch (and, right after the bar handed it back, writes it to the log). */
-    private fun pass(m: MotionEvent): Boolean {
-        val what = Gestures.touchText(m)
-        Gestures.touchLog(what)
-        handling = what
-        try { return super.dispatchTouchEvent(m) } finally { handling = null }
-    }
-
-    // The scroll check: a sudden step back while scrolling one way is written down with what did it.
-    private var lastDy = 0
-    private var lastDyAt = 0L
+    /** Gives the page a touch. */
+    private fun pass(m: MotionEvent): Boolean = super.dispatchTouchEvent(m)
 
     /** A copy of [e] (every finger, every in-between sample, the same place on screen) with another down time. */
     private fun withDownTime(e: MotionEvent, down: Long): MotionEvent {
@@ -112,15 +100,7 @@ class PageView(ctx: Context) : WebView(ctx) {
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        val dy = t - oldt
-        if (dy != 0) {
-            val now = android.os.SystemClock.uptimeMillis()
-            val back = lastDy != 0 && (dy > 0) != (lastDy > 0) && now - lastDyAt < 150 && abs(dy) >= 60
-            if (back || abs(dy) >= 120) Gestures.jump(this, oldt, dy, Throwable(), handling)
-            lastDy = dy
-            lastDyAt = now
-        }
-        Gestures.onScroll(this, t, dy)
+        Gestures.onScroll(this, t, t - oldt)
     }
 }
 
@@ -150,12 +130,8 @@ object Gestures {
     private var decided = false
     /** When a touch the bar followed ended. */
     private var dragEndAt = 0L
-    private var redownAt = 0L
-    private var redownLog = 0
     private var lastRawY = 0f
     lateinit var indicator: PullIndicator
-    /** AndroidCraft itself scrolls the page (keeping the text still while the bar moves). */
-    @JvmStatic var selfScroll = false
     /** When the page last scrolled by itself or by your finger (not by AndroidCraft). */
     var lastScrollAt = 0L
     /** The page is still moving after you let go (a fling). */
@@ -177,82 +153,15 @@ object Gestures {
 
     /** What the page gets of a touch while the bar follows the finger. */
     enum class Out { PASS, SWALLOW, CANCEL, REDOWN, CANCEL_REDOWN }
-    /** For REDOWN: how far the page moved with the bar in this event, and which way the finger goes. */
+    /** For REDOWN: how far the page moved with the bar in this event. */
     var outMoved = 0f
-        private set
-    var outUp = false
         private set
     private var vt: android.view.VelocityTracker? = null
     /** The bar has the swipe: the page's touch was called off and it gets nothing until the bar is all the way. */
     private var held = false
 
-    // For the scroll info on screen: what the last touches did.
-    private var infoOut = ""
-    private var infoOutAt = 0L
-    fun infoText(): String {
-        val now = android.os.SystemClock.uptimeMillis()
-        val ago = now - infoOutAt
-        return (if (touching) "finger down" else "finger up") + (if (held) " HELD" else "") + (if (dragging) " drag" else "") +
-            "\nlast: $infoOut ${if (ago < 5000) "${ago}ms ago" else ""}" +
-            (if (now - jumpAt < 8000) "\n$jumpText" else "")
-    }
-
-    // ---- the scroll check: what makes the page step back ----
-    /** When the bar last took the finger (the page's touch was called off). */
-    private var heldAt = 0L
-    private var jumpAt = 0L
-    private var jumpText = ""
-    /** How many of the page's touches right after the bar handed the finger back are still written down. */
-    private var touchLogLeft = 0
-
-    /** One touch in a few words: what, where in the page and on screen, when (to the page and to the finger). */
-    fun touchText(m: MotionEvent): String {
-        val a = when (m.actionMasked) {
-            MotionEvent.ACTION_DOWN -> "DOWN"; MotionEvent.ACTION_MOVE -> "MOVE"; MotionEvent.ACTION_UP -> "UP"
-            MotionEvent.ACTION_CANCEL -> "CANCEL"; else -> "A${m.actionMasked}"
-        }
-        val now = android.os.SystemClock.uptimeMillis()
-        return "$a y=${m.y.toInt()} raw=${m.rawY.toInt()} h=${m.historySize} n=${m.pointerCount} " +
-            "t=${m.eventTime - redownAt} down=${m.downTime - redownAt} late=${now - m.eventTime}"
-    }
-
-    /** Right after the bar handed the finger back: every touch the page gets goes to the log. */
-    fun touchLog(what: String) {
-        if (touchLogLeft <= 0) return
-        touchLogLeft--
-        U.log("bar:  page gets $what")
-    }
-
-    /** The page scrolled a big step back: written down with what did it (the call chain), and shown in the box. */
-    fun jump(v: WebView, from: Int, dy: Int, at: Throwable, during: String?) {
-        val now = android.os.SystemClock.uptimeMillis()
-        val chain = ArrayList<String>()
-        for (f in at.stackTrace.drop(1)) {
-            val n = f.className.substringAfterLast('.') + "." + f.methodName
-            if (chain.lastOrNull() != n) chain.add(n)
-        }
-        val src = when {
-            during != null -> "in touch"
-            chain.any { it.contains("Choreographer") } -> if (chain.any { it.contains("draw", true) }) "in frame draw" else "in frame"
-            else -> "from queue"
-        }
-        val loc = IntArray(2).also { v.getLocationOnScreen(it) }
-        jumpAt = now
-        jumpText = "JUMP $dy +${now - redownAt}ms $src"
-        U.log("bar: JUMP y=$from dy=$dy at +${now - redownAt}ms after the page took over, +${now - heldAt}ms after the bar took the finger; " +
-            "touching=$touching finger=${lastRawY.toInt()} pageOnScreen=${loc[1]} during=${during ?: "-"}\n  chain: ${chain.take(40).joinToString(" < ")}")
-        MainActivity.act.infoPoke()
-    }
-
     /** Moves the bar with the finger and says what the page gets of this touch. */
     fun onTouch(v: WebView, e: MotionEvent): Out {
-        val out = onTouchIn(v, e)
-        if (out != Out.PASS && out != Out.SWALLOW) { infoOut = out.name; infoOutAt = android.os.SystemClock.uptimeMillis() }
-        MainActivity.act.infoPoke()
-        return out
-    }
-
-    private fun onTouchIn(v: WebView, e: MotionEvent): Out {
         if (Tabs.activeView() !== v) return Out.PASS
         var out = Out.PASS
         // The finger's speed on screen (for a quick swipe the bar takes all of: the page still flings).
@@ -310,15 +219,11 @@ object Gestures {
                         lastRawY = e.rawY
                         val m = act.dragBar(d)
                         var cancel = false
-                        if (m != 0f && !held) { held = true; cancel = true; heldAt = android.os.SystemClock.uptimeMillis() }
+                        if (m != 0f && !held) { held = true; cancel = true }
                         if (held && d != 0f && (m == 0f || act.barAtEnd(d < 0))) {
                             held = false
                             outMoved = m
-                            outUp = d < 0
                             out = if (cancel) Out.CANCEL_REDOWN else Out.REDOWN
-                            // (For the log: how the page scrolls right after it gets the finger back.)
-                            redownAt = android.os.SystemClock.uptimeMillis(); redownLog = 40; touchLogLeft = 40
-                            U.log("bar: page takes over y=${v.scrollY} d=${d.toInt()} m=${m.toInt()} finger=${e.rawY.toInt()} at=${(e.rawY - e.y + m).toInt()}")
                         } else if (cancel) out = Out.CANCEL
                         else if (held) out = Out.SWALLOW
                     }
@@ -407,10 +312,8 @@ object Gestures {
 
     /** The page scrolled: the bar waits while your finger is down; a fling far enough one way moves it. */
     fun onScroll(v: WebView, y: Int, dy: Int) {
-        if (Tabs.activeView() !== v || dy == 0 || selfScroll) return
+        if (Tabs.activeView() !== v || dy == 0) return
         lastScrollAt = android.os.SystemClock.uptimeMillis()
-        MainActivity.act.infoPoke()
-        if (redownLog > 0 && lastScrollAt - redownAt < 600) { redownLog--; U.log("bar:  +${lastScrollAt - redownAt}ms y=$y dy=$dy finger=${lastRawY.toInt()}") }
         val act = MainActivity.act
         if (touching) { scrollSum += dy; return }
         // At the top of the page (scrolled up to it, not just after the bar followed your finger:
@@ -443,6 +346,13 @@ return o.join(' | ');}catch(e){return 'err '+e;}})(${(x / f).toInt()},${(y / f).
         v.evaluateJavascript(js) { r -> U.log("scroll check ${U.siteOf(url)}: ${r?.trim('"')?.take(1500)}") }
     }
 
+    /** The tabs screen opens: the reload circle (drawn above the screens) goes at once. */
+    fun hideIndicator() {
+        if (!::indicator.isInitialized) return
+        pulling = false
+        indicator.stop()
+    }
+
     /** A page finished loading: a spinning indicator goes away. */
     fun loaded() {
         if (indicator.visibility == View.VISIBLE && !pulling) indicator.retract()
@@ -470,6 +380,12 @@ class PullIndicator(ctx: Context) : View(ctx) {
     /** Where the page starts (its top inside the stage). */
     private fun top(): Float = MainActivity.act.pageTop()
 
+    /** Its size (known before it was ever shown: on the first pull it is not laid out yet). */
+    private fun size(): Int = layoutParams?.height?.takeIf { it > 0 } ?: height
+
+    /** Which spin is running (an older spin's time limit leaves a newer one alone). */
+    private var spinGen = 0
+
     fun drag(d: Float) {
         anim?.cancel()
         spinning = false
@@ -478,7 +394,7 @@ class PullIndicator(ctx: Context) : View(ctx) {
         progress = min(1f, d / trigger)
         // Follows the finger, slower the further it goes.
         val travel = min(d * 0.55f, trigger * 0.9f)
-        translationY = top() - height + travel
+        translationY = top() - size() + travel
         alpha = 0.4f + 0.6f * progress
         rotation = d * 0.8f
         invalidate()
@@ -498,14 +414,22 @@ class PullIndicator(ctx: Context) : View(ctx) {
             start()
         }
         // Never spins forever (a page that never finishes loading).
-        U.later(8000) { if (spinning) retract() }
+        val gen = ++spinGen
+        U.later(8000) { if (spinning && gen == spinGen) retract() }
+    }
+
+    fun stop() {
+        anim?.cancel()
+        animate().cancel()
+        spinning = false
+        visibility = GONE
     }
 
     fun retract() {
         anim?.cancel()
         spinning = false
         if (visibility != VISIBLE) return
-        animate().translationY(top() - height).alpha(0f).setDuration(180).withEndAction { visibility = GONE }.start()
+        animate().translationY(top() - size()).alpha(0f).setDuration(180).withEndAction { visibility = GONE }.start()
     }
 
     override fun onDraw(c: Canvas) {

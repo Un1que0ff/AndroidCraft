@@ -89,3 +89,26 @@ body.nav-bottom.suggesting #sugg { display: flex; flex-direction: column-reverse
 #sugg .tx small { font-size: 9pt; color: var(--muted); }
 #sugg button.fill { flex: 0 0 40px; height: 40px; border: none; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
 #sugg button.fill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+/* A narrow bar (a small phone, or Settings -> Interface scale above 100%): the address keeps room to be read. */
+@media (max-width: 419px) {
+  /* Incognito: the mask icon instead of the word. */
+  #inc-badge { font-size: 0; padding: 0; width: 26px; height: 22px; flex: 0 0 auto; }
+  body.inc #inc-badge { display: grid; place-items: center; }
+  #inc-badge::before {
+    content: ''; width: 16px; height: 16px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 7h12M3.5 7l1.2-3.3a1 1 0 0 1 .9-.7h4.8a1 1 0 0 1 .9.7L12.5 7'/%3E%3Ccircle cx='5' cy='11' r='2'/%3E%3Ccircle cx='11' cy='11' r='2'/%3E%3Cpath d='M7 11h2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* An update is ready: the accent ring around ≡ says it (the word takes the address's room). */
+  #menu.hot .upd { display: none; }
+}
+@media (max-width: 299px) {
+  #row2 { padding: 0 4px; gap: 2px; }
+  button.nav { width: var(--ctl); }
+  #menu { padding: 0 6px; }
+  /* Both are in ≡ too (the row of buttons at its top). */
+  #star, #lock { display: none !important; }
+  #lock:not([hidden]) + #addr { padding-left: 10px; }
+  /* Downloads are in ≡ too: the button shows while something downloads. */
+  #dl:not(.busy) { display: none; }
+}

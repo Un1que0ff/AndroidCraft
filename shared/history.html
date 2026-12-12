@@ -37,7 +37,7 @@
   .row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); min-height: 40px; }
   h2 + .row { border-top: none; }
   .row input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; flex: 0 0 auto; }
-  .time { color: var(--muted); width: 44px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  .time { color: var(--muted); min-width: 44px; flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .what { flex: 1 1 auto; min-width: 0; display: flex; gap: 10px; align-items: baseline; }
   .what a { color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what a:hover { text-decoration: underline; }
@@ -52,6 +52,13 @@
   .ic.none { border-radius: 50%; background: var(--btn-hover); }
   /* one-colour site icons that would vanish in this theme (see toneIcon) */
   body.light img.ic-w, body:not(.light) img.ic-b { filter: invert(1); }
+  /* A phone: no hover, so × is always there; the title gets the row's width, its site goes under it. */
+  @media (hover: none) { .x { opacity: .75; } }
+  @media (max-width: 520px) {
+    .row { gap: 10px; }
+    .what { flex-direction: column; gap: 1px; align-items: stretch; }
+    .what small { font-size: 9pt; }
+  }
   ::-webkit-scrollbar { width: 12px; background: var(--bg); }
   ::-webkit-scrollbar-thumb { background: var(--btn-hover); border: 3px solid var(--bg); border-radius: 6px; }
 </style>
@@ -185,9 +192,11 @@ function dayName(t) {
   const d = new Date(t), today = new Date();
   const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((start(today) - start(d)) / 86400000);
-  const long = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  return diff === 0 ? 'Today - ' + long : diff === 1 ? 'Yesterday - ' + long : long;
+  const long = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return diff === 0 ? ['Today', long] : diff === 1 ? ['Yesterday', long] : ['', long];
 }
+// Dates in the interface language (not the phone's, when Settings chose another one).
+function locale() { return document.documentElement.lang || undefined; }
 function host(url) { try { return new URL(url).host.replace(/^www\./, ''); } catch (e) { return url; } }
 
 function render() {
@@ -202,11 +211,13 @@ function render() {
   let sec = null, day = '';
   for (const it of items) {
     const dn = dayName(it.t);
-    if (dn !== day) {
-      day = dn;
+    if (dn.join() !== day) {
+      day = dn.join();
       sec = document.createElement('section');
       const h = document.createElement('h2');
-      h.textContent = dn;
+      // ("Today" is a text of its own: it is translated.)
+      if (dn[0]) h.append(dn[0], ' - ');
+      h.append(dn[1]);
       sec.appendChild(h);
       box.appendChild(sec);
     }
@@ -218,7 +229,7 @@ function render() {
     cb.onchange = () => { cb.checked ? sel.add(key(it)) : sel.delete(key(it)); $('del-sel').hidden = !sel.size; };
     const tm = document.createElement('span');
     tm.className = 'time';
-    tm.textContent = new Date(it.t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    tm.textContent = new Date(it.t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
     // the site's icon (the one its tab showed), or a plain dot
     const ic = document.createElement(it.icon ? 'img' : 'span');
     ic.className = it.icon ? 'ic' : 'ic none';

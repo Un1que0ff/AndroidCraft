@@ -175,7 +175,8 @@
     .row > select, .row > input[type=text] { flex: 1 1 100%; height: 38px; }
     .row > .seg, .row > .swatches { flex: 1 1 100%; justify-content: flex-start; }
     .row > input[type=range] { flex: 1 1 140px; }
-    .row > button { height: 36px; }
+    /* (A long button text, as in Russian, wraps instead of running off the screen.) */
+    .row > button { min-height: 36px; height: auto; padding-top: 6px; padding-bottom: 6px; white-space: normal; }
     #home-custom { width: 100%; }
     .pw-row { flex-wrap: wrap; }
     .pw-site { flex: 1 1 100%; }
@@ -779,9 +780,12 @@ function render() {
   $('ext-list').textContent = S.extensions.length ? S.extensions.join(', ') : 'No extensions installed';
   $('scripts-path').textContent = S.scripts;
   $('data-path').textContent = S.data;
-  $('default-note').textContent = S.is_default
-    ? 'AndroidCraft is your default browser - links from other apps open here'
-    : 'Links from other apps open in another browser.' + (S.platform === 'linux' ? '' : android ? ' Android will ask you to choose AndroidCraft.' : ' Windows will ask you to choose AndroidCraft.');
+  // (Each sentence its own text, so each one is translated.)
+  const note = $('default-note');
+  note.textContent = '';
+  (S.is_default ? ['AndroidCraft is your default browser - links from other apps open here']
+    : ['Links from other apps open in another browser.', S.platform === 'linux' ? '' : android ? 'Android will ask you to choose AndroidCraft.' : 'Windows will ask you to choose AndroidCraft.'])
+    .filter(Boolean).forEach((s, i) => { if (i) note.append(' '); note.append(s); });
   $('default-btn').style.display = S.is_default ? 'none' : '';
   const engine = S.platform === 'linux' ? '' : android ? 'Android System WebView ' : 'WebView2 ';
   $('about').textContent = 'AndroidCraft ' + S.version + (S.engine ? ' · ' + engine + S.engine : '');

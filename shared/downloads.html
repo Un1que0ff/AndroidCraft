@@ -124,7 +124,8 @@ function render() {
     if (d.exists) { b.className = 'link'; b.onclick = () => act('open', d.id); }
     else if (d.state === 'done') b.className = 'gone';
     const s = document.createElement('small');
-    const when = new Date(d.t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    // (Dates in the interface language, not the phone's, when Settings chose another one.)
+    const when = new Date(d.t).toLocaleString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     s.textContent = d.status + '  ·  ' + host(d.url) + '  ·  ' + when;
     what.append(b, s);
     if (d.state === 'active' || d.state === 'paused') {

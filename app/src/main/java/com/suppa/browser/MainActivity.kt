@@ -96,15 +96,6 @@ class MainActivity : Activity() {
         pages.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyBar() }
 
         Gestures.init(stage)
-        info = android.widget.TextView(this).apply {
-            typeface = android.graphics.Typeface.MONOSPACE
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(190, 0, 0, 0))
-            setPadding(U.dp(6f), U.dp(4f), U.dp(6f), U.dp(4f))
-            visibility = View.GONE
-        }
-        stage.addView(info, FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.END or android.view.Gravity.BOTTOM; bottomMargin = U.dp(90f); rightMargin = U.dp(8f) })
         Switcher.init(stage)
         Popup.init(stage)
 
@@ -358,39 +349,6 @@ class MainActivity : Activity() {
     /** The bar can move with your finger: it has rows at the top and the page slides under them. */
     fun barFollows() = holeTop >= 1f && expandedLayout() && !fullscreen
 
-    // ---- scroll info on screen: every frame, while you scroll, what the page and the bar do ----
-    // (A screen recording then shows whether the page's scroll goes back, or only its picture.)
-    private lateinit var info: android.widget.TextView
-    private var infoUntil = 0L
-    private var infoRunning = false
-    private val infoHist = ArrayDeque<Int>()
-    private var infoLastY = Int.MIN_VALUE
-    private var infoFrame = 0
-
-    /** Something moved: the box shows for a while (if turned on). */
-    fun infoPoke() {
-        if (!::info.isInitialized) return
-        if (!Prefs.scrollInfo) { info.visibility = View.GONE; return }
-        infoUntil = android.os.SystemClock.uptimeMillis() + 4000
-        if (!infoRunning) { infoRunning = true; info.visibility = View.VISIBLE; android.view.Choreographer.getInstance().postFrameCallback(infoTick) }
-    }
-
-    private val infoTick = object : android.view.Choreographer.FrameCallback {
-        override fun doFrame(t: Long) {
-            val v = Tabs.activeView()
-            val y = v?.scrollY ?: 0
-            infoFrame++
-            if (infoLastY != Int.MIN_VALUE) { infoHist.addLast(y - infoLastY); if (infoHist.size > 8) infoHist.removeFirst() }
-            infoLastY = y
-            info.text = "#${infoFrame % 1000}  scrollY ${y}\n" +
-                "dy/frame ${infoHist.joinToString(" ")}\n" +
-                "bar ${"%.2f".format(barF)}  page t ${pages.translationY.toInt()}\n" +
-                Gestures.infoText()
-            if (Prefs.scrollInfo && android.os.SystemClock.uptimeMillis() < infoUntil) android.view.Choreographer.getInstance().postFrameCallback(this)
-            else { infoRunning = false; info.visibility = View.GONE }
-        }
-    }
-
     /** Hides the bar (a fling, or asked for). */
     fun hideBar() {
         if (!canHideBar()) {
@@ -499,7 +457,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         val t = Tabs.activeTab()
         when {
-            fullscreenView != null -> Tabs.activeView()?.webChromeClient?.onHideCustomView()
+            fullscreenView != null -> Tabs.exitVideo()
             Popup.isOpen() -> Popup.close()
             typing -> { hideKeyboard(); Bar.post("{\"type\":\"keyboard_closed\"}") }
             Find.isOpen() -> Find.close()
@@ -554,7 +512,7 @@ class MainActivity : Activity() {
         url = Links.clean(url)
         if (Tabs.tabs.isEmpty()) Tabs.restore(activateSaved = false)
         // Whatever covers the page goes away, so the link is seen right away.
-        if (fullscreenView != null) Tabs.activeView()?.webChromeClient?.onHideCustomView()
+        if (fullscreenView != null) Tabs.exitVideo()
         Popup.close()
         Find.close()
         Switcher.close()

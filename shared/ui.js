@@ -1019,7 +1019,7 @@ window.chrome.webview.addEventListener('message', (e) => {
     if (wasHidden !== b.hidden) layoutTabs();
   } else if (m.type === 'dl_open') {
     // A download started: its popup opens under this button (or ≡).
-    const b = $('dl').hidden ? $('menu') : $('dl');
+    const b = $('dl').hidden || !$('dl').offsetWidth ? $('menu') : $('dl');
     const r = b.getBoundingClientRect();
     post({ cmd: 'menu', which: 'downloads', x: r.right, y: r.bottom + 4 });
   } else if (m.type === 'update') {

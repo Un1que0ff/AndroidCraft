@@ -85,6 +85,8 @@
     set(l) {
       l = l || 'en';
       if (l === lang && (l === 'en' || dict)) return Promise.resolve();
+      // Known right away (dates the page writes before the texts are loaded are in this language too).
+      if (document.documentElement) document.documentElement.lang = l;
       return load().then(() => {
         lang = dict && (dict[l] || l === 'en') ? l : 'en';
         if (lang !== 'en') document.documentElement.__wasTranslated = true;

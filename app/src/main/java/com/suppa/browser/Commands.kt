@@ -66,7 +66,7 @@ object Commands {
             "find" -> Find.open()
             "share" -> if (t != null && t.url.startsWith("http")) {
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Links.clean(t.url)).putExtra(Intent.EXTRA_SUBJECT, t.title)
-                act.startActivity(Intent.createChooser(i, "Share"))
+                act.startActivity(Intent.createChooser(i, I18n.t("Share")))
             }
             "desktop" -> if (t != null) Tabs.setDesktop(t, !t.desktop)
             "reader" -> Reader.toggle(t)
@@ -94,7 +94,7 @@ object Commands {
                 // The whole log to another app (to send it to the developer).
                 if (i == 1) {
                     val s = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, U.readLog()).putExtra(Intent.EXTRA_SUBJECT, "AndroidCraft log")
-                    act.startActivity(Intent.createChooser(s, "Share"))
+                    act.startActivity(Intent.createChooser(s, I18n.t("Share")))
                 }
             }
             "check_update" -> Updater.check(manual = true)

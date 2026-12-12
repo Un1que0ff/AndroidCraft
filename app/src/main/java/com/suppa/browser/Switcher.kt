@@ -55,6 +55,7 @@ object Switcher {
     fun open() {
         if (shown) return
         Find.close()
+        Gestures.hideIndicator()
         MainActivity.act.hideKeyboard()
         incognito = Tabs.activeTab()?.incognito ?: false
         val t = Tabs.activeTab()

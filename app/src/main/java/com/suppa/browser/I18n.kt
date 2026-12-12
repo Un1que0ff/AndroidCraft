@@ -10,13 +10,16 @@ import java.util.Locale
  * every page); [t] is for the few texts Android draws itself (text fields, notices).
  */
 object I18n {
-    private var dict: JSONObject? = null
-    private var loaded = ""
+    @Volatile private var dict: JSONObject? = null
+    @Volatile private var loaded = ""
 
-    /** Languages offered in Settings: code to name. */
+    @Volatile private var langs: List<Pair<String, String>>? = null
+
+    /** Languages offered in Settings: code to name (lang.json is big: it is read once). */
     fun languages(): List<Pair<String, String>> {
+        langs?.let { return it }
         val l = all()?.optJSONObject("languages") ?: return listOf("en" to "English")
-        return l.keys().asSequence().map { it to l.optString(it) }.toList()
+        return l.keys().asSequence().map { it to l.optString(it) }.toList().also { langs = it }
     }
 
     private fun all(): JSONObject? = try { JSONObject(U.script("lang.json") ?: "{}") } catch (_: Exception) { null }

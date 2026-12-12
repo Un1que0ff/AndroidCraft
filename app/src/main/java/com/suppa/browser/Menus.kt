@@ -109,7 +109,6 @@ object Menus {
                     Item.sep(),
                     Item(64, "Want a new feature? Write me").glyph("bulb"),
                     Item(65, "Report a bug").glyph("bug"),
-                    Item(70, "Scroll info on screen").glyph("info").checked(Prefs.scrollInfo),
                     Item.sep(),
                     Item(22, "About AndroidCraft").glyph("info"),
                 ),
@@ -187,7 +186,6 @@ object Menus {
                 63 -> Commands.run("whats_new")
                 64 -> Commands.run("feature")
                 65 -> Commands.run("bug")
-                70 -> { Prefs.scrollInfo = !Prefs.scrollInfo; Prefs.save(); MainActivity.act.infoPoke() }
                 40 -> Commands.run("backup")
                 41 -> Commands.run("restore")
                 42 -> Commands.run("import")
@@ -373,8 +371,8 @@ object Menus {
                 10 -> Tabs.ungroup(t.group)
                 12 -> { t.keepAwake = !t.keepAwake; Tabs.changed() }
                 11 -> {
-                    val s = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.url)
-                    MainActivity.act.startActivity(Intent.createChooser(s, "Share"))
+                    val s = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Links.clean(t.url)).putExtra(Intent.EXTRA_SUBJECT, t.title)
+                    MainActivity.act.startActivity(Intent.createChooser(s, I18n.t("Share")))
                 }
             }
         }
@@ -504,7 +502,7 @@ object Menus {
                 2 -> Tabs.openOrSwitch(link, false, t.incognito, Tabs.indexOf(t) + 1, t)
                 3 -> Tabs.newIncognito(link)
                 4 -> copy(link ?: "")
-                5 -> MainActivity.act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), "Share"))
+                5 -> MainActivity.act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), I18n.t("Share")))
                 6 -> link?.let { Downloads.start(t, it, t.view?.settings?.userAgentString ?: "", "", "") }
                 7 -> link?.let { Saved.add(Link(U.siteOf(it), it, "")) }
                 10 -> Tabs.newTab(image, true, t.incognito, Tabs.indexOf(t) + 1, t)

@@ -130,7 +130,13 @@ object Downloads {
         val meta = dataUrl.substring(5, comma)
         val mime = meta.substringBefore(';').ifEmpty { "application/octet-stream" }
         val payload = dataUrl.substring(comma + 1)
-        val bytes = if (meta.endsWith(";base64")) Base64.decode(payload, Base64.DEFAULT) else Uri.decode(payload).toByteArray()
+        val bytes = try {
+            if (meta.endsWith(";base64")) Base64.decode(payload, Base64.DEFAULT) else Uri.decode(payload).toByteArray()
+        } catch (e: Exception) {
+            U.log("data: download: $e")
+            Popup.message("Download failed", "This page's file could not be read.")
+            return
+        }
         var name = name0
         if (!name.contains('.')) android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.let { name += ".$it" }
         saveBytes(name, mime, bytes, dataUrl.take(60))
@@ -205,7 +211,11 @@ object Downloads {
                     d.state = state
                     d.got = got
                     d.total = total
-                    if (state == "done") d.uri = dm.getUriForDownloadedFile(id)?.toString() ?: ""
+                    if (state == "done") {
+                        d.uri = dm.getUriForDownloadedFile(id)?.toString() ?: ""
+                        // (What the server said it is: the right app opens it.)
+                        if (d.mime.isEmpty() || d.mime == "application/octet-stream") dm.getMimeTypeForDownloadedFile(id)?.let { d.mime = it }
+                    }
                 }
                 // Removed from Android's download list (e.g. cancelled in the notification).
                 active.filter { it.dm !in seen }.forEach { it.state = "cancelled"; changed = true }
@@ -238,11 +248,21 @@ object Downloads {
         else -> String.format("%.2f GB", b / 1073741824.0)
     }
 
+    /** (In the interface language: the Downloads page shows it as it is.) */
     private fun status(d: Dl): String = when (d.state) {
-        "active" -> if (d.total > 0) "Downloading ${d.got * 100 / d.total}% - ${size(d.got)} of ${size(d.total)}" else "Downloading - ${size(d.got)}"
-        "done" -> "Done - ${size(d.total)}"
-        "failed" -> "Failed"
-        else -> "Cancelled"
+        "active" -> if (d.total > 0) I18n.t("Downloading") + " ${d.got * 100 / d.total}% - " + I18n.f("{} of {}", size(d.got), size(d.total))
+            else I18n.t("Downloading") + " - ${size(d.got)}"
+        "done" -> I18n.t("Done") + " - ${size(d.total)}"
+        "failed" -> I18n.t("Failed")
+        else -> I18n.t("Cancelled")
+    }
+
+    /** The download button's list: how far it is, or how it ended. */
+    private fun shortStatus(d: Dl): String = when (d.state) {
+        "active" -> if (d.total > 0) "${d.got * 100 / d.total}%" else size(d.got)
+        "done" -> I18n.t("Done")
+        "failed" -> I18n.t("Failed")
+        else -> I18n.t("Cancelled")
     }
 
     fun listJson(): String {
@@ -299,7 +319,7 @@ object Downloads {
         val out = mutableListOf<Item>()
         if (recent.isEmpty()) out.add(Item(0, "No downloads yet").enabled(false))
         recent.forEach { d ->
-            out.add(Item(1000 + items().indexOf(d).toLong(), d.name).key(status(d).substringBefore(" - ").replace("Downloading ", "")).enabled(d.state == "done" || d.state == "active"))
+            out.add(Item(1000 + items().indexOf(d).toLong(), d.name).key(shortStatus(d)).enabled(d.state == "done" || d.state == "active"))
         }
         out.add(Item.sep())
         out.add(Item(1, "All downloads"))

@@ -131,7 +131,8 @@ object Popup {
 
     private fun showMsg(items: List<Item>): String = U.obj(
         "type" to "show", "items" to JSONArray().apply { items.forEach { put(it.json()) } }, "dark" to Prefs.dark,
-        "maxw" to ((stage.width - stage.paddingLeft - stage.paddingRight) / (Bridge.scale() * U.density()) - 16).toInt(),
+        // (The 8 dp margins of place(), at any interface scale: a menu at its widest is never cut.)
+        "maxw" to ((stage.width - stage.paddingLeft - stage.paddingRight - 2 * U.dp(8f)) / (Bridge.scale() * U.density())).toInt(),
         "accent" to Prefs.accentColor(), "on_accent" to Prefs.onAccent, "colors" to Prefs.colorsJson(),
         "radius" to Prefs.radius, "squircle" to (Prefs.cornerShape == "squircle"),
     ).toString()

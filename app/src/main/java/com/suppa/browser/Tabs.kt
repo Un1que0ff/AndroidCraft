@@ -184,6 +184,8 @@ object Tabs {
         if (i !in tabs.indices) return
         val old = activeTab()
         if (old != null && old !== tabs[i]) {
+            // Find in page belongs to the page it searched (its matches stay lit otherwise).
+            Find.close()
             captureThumb(old)
             old.view?.let { it.onPause(); container.removeView(it) }
             // Its time in the background starts now (not when it was opened: a tab read for
@@ -197,6 +199,13 @@ object Tabs {
         MainActivity.act.showBar(false)
         groups.firstOrNull { it.id == t.group }?.collapsed = false
         val v = t.view ?: createView(t).also { load(t, it) }
+        // Coming from no tab (several closed at once): a page left on screen goes away.
+        if (old == null) {
+            for (k in container.childCount - 1 downTo 0) {
+                val c = container.getChildAt(k)
+                if (c !== v && c is WebView) { c.onPause(); container.removeViewAt(k) }
+            }
+        }
         if (v.parent !== container) {
             (v.parent as? ViewGroup)?.removeView(v)
             container.addView(v, FrameLayout.LayoutParams(-1, -1))
@@ -249,21 +258,25 @@ object Tabs {
             if (!t.incognito && !NewTab.isNewTab(t.url)) closed.addLast(Closed(t.url, 0, false, t.title))
             destroyView(t)
         }
+        while (closed.size > 25) closed.removeFirst()
+        val cur = activeTab()
         tabs.clear()
         tabs.addAll(keep)
         if (incognito) dropIncognitoProfile()
         cleanupGroups()
         active = -1
-        if (tabs.isEmpty()) newTab() else activate(0)
+        // The tab you were on stays, if it is not one of those closed.
+        if (tabs.isEmpty()) newTab() else activate(if (cur != null && cur in keep) tabs.indexOf(cur) else 0)
     }
 
     fun closeOthers(i: Int) {
         val keep = tabs.getOrNull(i) ?: return
         for (t in tabs.toList()) if (t !== keep && t.incognito == keep.incognito) {
-            if (!t.incognito) closed.addLast(Closed(t.url, 0, false, t.title))
+            if (!t.incognito && !NewTab.isNewTab(t.url)) closed.addLast(Closed(t.url, 0, false, t.title))
             destroyView(t)
             tabs.remove(t)
         }
+        while (closed.size > 25) closed.removeFirst()
         cleanupGroups()
         active = -1
         activate(tabs.indexOf(keep))
@@ -528,11 +541,10 @@ object Tabs {
             javaScriptCanOpenWindowsAutomatically = false
             mediaPlaybackRequiresUserGesture = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // All of the page is drawn ready, not only what shows. While the address bar shows,
-            // the bottom of the page (as tall as the bar) is off the screen and WebView doesn't
-            // draw it; when the bar slides away it must draw that strip at once, and until it is
-            // done it shows its last finished picture, from a moment ago: on fast swipes the page
-            // jumped back a little just after the bar hid. (Only the tab on screen is attached.)
+            // All of the page is drawn ready, not only what shows: while the address bar shows,
+            // the bottom of the page (as tall as the bar) is off the screen, and when the bar
+            // slides away that strip is there at once (no empty strip for a moment).
+            // (Only the tab on screen is attached.)
             offscreenPreRaster = true
             setGeolocationEnabled(true)
             allowFileAccess = false
@@ -801,6 +813,12 @@ object Tabs {
     /** The main-frame address of each view (read on the request thread). */
     private val pageUrl = java.util.concurrent.ConcurrentHashMap<WebView, String>()
 
+    /** The video on full screen ends (Back, a link from another app). */
+    fun exitVideo() {
+        val chrome = activeView()?.webChromeClient
+        if (chrome is PageChrome) chrome.exitVideo() else MainActivity.act.hideFullscreenView()
+    }
+
     private class PageChrome : WebChromeClient() {
         override fun onReceivedTitle(view: WebView, title: String?) {
             val t = tabOf(view) ?: return
@@ -854,6 +872,15 @@ object Tabs {
             custom = null
             customCb = null
             MainActivity.act.hideFullscreenView()
+        }
+
+        /** Back (or a link from another app) while a video is full screen: the page itself is told it ends. */
+        fun exitVideo() {
+            val cb = customCb
+            if (cb == null) { onHideCustomView(); return }
+            try { cb.onCustomViewHidden() } catch (_: Exception) { }
+            // (The page answers with onHideCustomView; if it didn't, the video still goes.)
+            if (custom != null) onHideCustomView()
         }
 
         override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -923,12 +950,17 @@ object Tabs {
         }
         val loc = IntArray(2)
         v.getLocationInWindow(loc)
-        val w = v.width
-        val h = v.height
+        // Only what is on screen: while the address bar shows, the page's bottom is below the
+        // window (a copy that reaches outside the window fails).
+        val win = MainActivity.act.window.decorView
+        val src = Rect(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+        if (!src.intersect(0, 0, win.width, win.height) || src.width() < 10 || src.height() < 10) { done?.invoke(); return }
+        val w = src.width()
+        val h = src.height()
         val scale = 360f / w
         val bmp = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) } catch (_: Throwable) { done?.invoke(); return }
         try {
-            PixelCopy.request(MainActivity.act.window, Rect(loc[0], loc[1], loc[0] + w, loc[1] + h), bmp, { res ->
+            PixelCopy.request(MainActivity.act.window, src, bmp, { res ->
                 if (res == PixelCopy.SUCCESS) {
                     U.bg {
                         val small = Bitmap.createScaledBitmap(bmp, 360, (h * scale).toInt().coerceAtLeast(1), true)

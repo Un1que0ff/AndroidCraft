@@ -105,11 +105,13 @@ hook();})();</script>"""
             text = text.replace("<script src=\"ui.js\"></script>", "<script src=\"ui.js\"></script><script src=\"mobile.js\"></script>")
         }
         if (name == "menu.html") {
-            // A menu is never wider than the phone's screen (long titles end in "...").
+            // A menu is never wider than the phone's screen (long titles end in "..."), even
+            // with a big interface scale on a small phone (its usual least width is more).
             text = text.replace(
                 "<div id=\"m\"></div>",
                 "<div id=\"m\"></div><script>window.chrome.webview.addEventListener('message',function(e){" +
-                    "if(e.data&&e.data.maxw)document.getElementById('m').style.maxWidth=e.data.maxw+'px';});</script>",
+                    "if(e.data&&e.data.maxw){var s=document.getElementById('m').style;s.maxWidth=e.data.maxw+'px';" +
+                    "s.minWidth=Math.min(230,e.data.maxw)+'px';}});</script>",
             )
         }
         return text
