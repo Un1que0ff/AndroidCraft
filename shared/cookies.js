@@ -26,6 +26,7 @@
   var CLOSE_SELECTORS = 'button[aria-label*="close" i], button[aria-label*="dismiss" i], button[title*="close" i], [class*="close" i][role="button"], button[class*="close" i]';
   var closeTries = 0;
   var saveTries = 0;
+  var tried = new WeakSet();
 
   // Known consent tools: exact buttons (checked first).
   var SELECTORS = [
@@ -129,7 +130,8 @@
       var el = document.querySelector(sels[i]);
       if (el && shown(el)) { click(el); return; }
     }
-    var cands = document.querySelectorAll('button, [role="button"], a[href="#"], a:not([href]), input[type="button"], input[type="submit"]');
+    // (Links that run script count too: <a href="javascript:void(0)">.)
+    var cands = document.querySelectorAll('button, [role="button"], a[href="#"], a:not([href]), a[href^="javascript:" i], input[type="button"], input[type="submit"]');
     var bannerButton = null, saveButton = null, reject = null;
     for (var j = 0; j < cands.length && j < 400; j++) {
       var b = cands[j];
@@ -139,13 +141,14 @@
         if (!inContext(b)) continue;
         // A "Reject" button always wins (one on screen before one hidden in a settings layer).
         if (shown(b)) { click(b); return; }
-        if (!reject) reject = b;
+        if (!reject && !tried.has(b)) reject = b;
         continue;
       }
       if (!bannerButton && WORDS.test(text) && inContext(b) && shown(b)) bannerButton = b;
       if (MODE === 'necessary' && !saveButton && SAVE_WORDS.test(text) && inContext(b) && shown(b)) saveButton = b;
     }
-    if (reject) { click(reject); return; }
+    // A hidden one is tried once: if the banner stays, the next look goes on without it.
+    if (reject) { tried.add(reject); try { reject.click(); } catch (e) {} return; }
     // No "Reject" button: only the necessary kinds ticked, then "Confirm selected". Only from the
     // second look: a banner that shows its "Reject" button a moment later still gets it.
     if (saveButton && ++saveTries >= 2 && saveNecessary(saveButton)) return;
