@@ -68,7 +68,12 @@ object Translate {
         c.readTimeout = 15_000
         c.setRequestProperty("User-Agent", "Mozilla/5.0")
         try {
-            if (c.responseCode !in 200..299) null else c.inputStream.bufferedReader().use { it.readText() }
+            val code = c.responseCode
+            if (code !in 200..299) {
+                // (In the log: why Google did not translate, e.g. 429 = too many requests.)
+                U.log("translate: Google answered $code")
+                null
+            } else c.inputStream.bufferedReader().use { it.readText() }
         } finally { c.disconnect() }
     } catch (e: Exception) {
         U.log("translate: $e")

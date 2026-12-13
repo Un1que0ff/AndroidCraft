@@ -38,7 +38,7 @@
     if (root.nodeType === 3) {
       if (!root.__suppaTr && root.parentElement && !skipEl(root.parentElement)) {
         root.__suppaTr = 1;
-        add({ get: function () { return root.nodeValue; }, set: function (v) { root.__suppaSet = v; root.nodeValue = v; }, node: root });
+        add({ get: function () { return root.nodeValue; }, set: function (v) { root.__suppaSet = v; root.nodeValue = v; }, node: root, el: root.parentElement });
       }
       if (!collecting) send();
       return;
@@ -62,20 +62,45 @@
       ATTRS.concat(el.tagName === 'INPUT' && /^(submit|button)$/i.test(el.type) ? ['value'] : []).forEach(function (a) {
         if (el.__suppaTrA[a] || !el.getAttribute(a)) return;
         el.__suppaTrA[a] = 1;
-        add({ get: function () { return el.getAttribute(a); }, set: function (v) { el.setAttribute(a, v); } });
+        add({ get: function () { return el.getAttribute(a); }, set: function (v) { el.setAttribute(a, v); }, el: el });
       });
     });
     send();
   };
+  // What you see first: texts on the screen, then the rest of the page, then hidden ones
+  // (closed menus...). One request at a time goes to Google: page order alone left the
+  // screen half done until the last requests.
+  var rank = function (it) {
+    var e = it.el;
+    if (!e || !e.isConnected) return 2;
+    var r = e.getBoundingClientRect();
+    if (!r.width && !r.height) return 2;
+    // (A closed menu over the page: there, but transparent or hidden.)
+    if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return 2;
+    return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? 0 : 1;
+  };
   var send = function () {
-    while (queue.length) {
+    if (queue.length > 1) {
+      queue.forEach(function (it, i) { it.rank = rank(it); it.i = i; });
+      queue.sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+    }
+    // The same text (a menu shown twice, "Add to cart" on every product) is asked for once:
+    // its answer goes to every copy.
+    var groups = [], byText = Object.create(null);
+    queue.forEach(function (it) {
+      var g = byText[it.core];
+      if (!g) { g = byText[it.core] = { core: it.core, items: [] }; groups.push(g); }
+      g.items.push(it);
+    });
+    queue = [];
+    while (groups.length) {
       var batch = [], len = 0;
-      while (queue.length && batch.length < 60 && len + queue[0].core.length < 1800) {
-        var it = queue.shift();
-        batch.push(it);
-        len += it.core.length;
+      while (groups.length && batch.length < 60 && len + groups[0].core.length < 1800) {
+        var g = groups.shift();
+        batch.push(g);
+        len += g.core.length;
       }
-      if (!batch.length) batch.push(queue.shift());   // one long text alone
+      if (!batch.length) batch.push(groups.shift());   // one long text alone
       var id = T.next++;
       T.batches[id] = batch;
       post({ t: 'translate', b: id, tl: tl, q: batch.map(function (x) { return x.core; }) });
@@ -86,11 +111,13 @@
     delete T.batches[id];
     if (!batch) return;
     busy = true;
-    batch.forEach(function (it, i) {
+    batch.forEach(function (g, i) {
       if (!list[i]) return;
-      T.cache[it.core] = list[i];
-      it.tr = it.lead + list[i] + it.trail;
-      if (T.on && it.get() === it.orig) it.set(it.tr);
+      T.cache[g.core] = list[i];
+      g.items.forEach(function (it) {
+        it.tr = it.lead + list[i] + it.trail;
+        if (T.on && it.get() === it.orig) it.set(it.tr);
+      });
     });
     busy = false;
   };
