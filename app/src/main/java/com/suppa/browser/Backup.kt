@@ -85,6 +85,9 @@ object Backup {
                         // Not a backup (or unreadable): files written so far stay, AndroidCraft restarts with them.
                         U.log("restore failed: $e")
                     }
+                    // Synced bookmarks and passwords: the restored ones are added to the synced
+                    // ones at the next sync, so nothing is deleted on the PC and other phones.
+                    if (n > 0) Sync.forgetLastSync()
                     U.log("backup restored: $n files")
                     U.ui { MainActivity.act.restart(saveSession = false) }
                 }

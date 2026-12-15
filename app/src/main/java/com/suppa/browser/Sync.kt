@@ -17,8 +17,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Passwords, addresses, cards and PayPal accounts shared with BrowserCraft on the PC
- * through Dropbox (sync.rs). BrowserCraft keeps one file, Dropbox/Apps/BrowserCraft/
+ * Passwords, addresses, cards, PayPal accounts and bookmarks (BrowserCraft's saved tabs)
+ * shared with BrowserCraft on the PC through Dropbox or Google Drive (sync.rs; the file is
+ * described in BrowserCraft's docs/sync-file.md). BrowserCraft keeps one file, Dropbox/Apps/BrowserCraft/
  * suppa-vault.json; on the phone it is opened through the Dropbox app (the system file
  * picker), and AndroidCraft reads and writes that same file: encrypted with your
  * passphrase (PBKDF2-SHA256, 310 000 rounds -> AES-256-GCM), so Dropbox and anyone
@@ -26,11 +27,16 @@ import javax.crypto.spec.SecretKeySpec
  *
  * Every entry has "id", "t" (changed, ms) and "del" (deleted). Changes are merged per
  * entry: the newer one wins, deletions are passed on. What changed on the phone since
- * the last sync is found by comparing with the copy kept from then (sync-vault.json).
+ * the last sync is found by comparing with the copy kept from then (sync-vault.json; for the
+ * bookmarks: saved-sync.json, BookmarkSync.kt). Lists AndroidCraft doesn't know (of a newer
+ * BrowserCraft) stay in the file as they are.
  */
 object Sync {
     private const val ROUNDS = 310_000
     private val KINDS = listOf("logins", "addresses", "cards", "paypal")
+    private const val BOOKMARKS = "bookmarks"
+    /** All the lists AndroidCraft syncs. */
+    private val LISTS = KINDS + BOOKMARKS
     private val FIELDS = mapOf(
         "logins" to listOf("origin", "user", "password"),
         "addresses" to listOf("label", "name", "company", "street1", "street2", "city", "region", "zip", "country", "phone", "email"),
@@ -40,6 +46,13 @@ object Sync {
 
     private fun confFile() = File(U.dataDir(), "sync.json")
     private fun baseFile() = File(U.dataDir(), "sync-vault.json")
+    private fun bookmarkBaseFile() = File(U.dataDir(), "saved-sync.json")
+
+    /** A restored backup: the next sync adds its bookmarks and passwords to the synced ones (as a first sync), instead of deleting on the other devices what the backup doesn't have. */
+    fun forgetLastSync() {
+        baseFile().delete()
+        bookmarkBaseFile().delete()
+    }
 
     private var conf: JSONObject? = null
     private fun conf(): JSONObject = conf ?: (try { JSONObject(U.readText(confFile()) ?: "{}") } catch (_: Exception) { JSONObject() }).also { conf = it }
@@ -52,6 +65,8 @@ object Sync {
     // ---- state shown in Settings -------------------------------------------------------------
 
     @Volatile private var running = false
+    /** Asked to sync while one was running: once more after it. */
+    private var again = false
     private var status = ""
     private var ok = true
     private var last = 0L
@@ -141,7 +156,8 @@ object Sync {
     }
 
     fun syncNow() {
-        if (!enabled() || running) return
+        if (!enabled()) return
+        if (running) { again = true; return }
         val u = uri() ?: return finish(false, I18n.t("Choose the file to sync with"))
         val pass = passphrase() ?: return finish(false, I18n.t("Choose a passphrase to start syncing"))
         running = true
@@ -159,6 +175,11 @@ object Sync {
         status = msg
         last = System.currentTimeMillis()
         broadcast()
+        // Changed while it ran: those changes too.
+        if (again) {
+            again = false
+            if (good) { handler.removeCallbacks(soon); handler.postDelayed(soon, 1000) }
+        }
     }
 
     // ---- crypto (the same as BrowserCraft's) -------------------------------------------------
@@ -214,7 +235,11 @@ object Sync {
     private fun items(v: JSONObject, kind: String): List<JSONObject> =
         v.optJSONArray(kind)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("id").isNotEmpty() } } ?: emptyList()
 
-    private fun vault(lists: Map<String, List<JSONObject>>) = JSONObject().apply { for (k in KINDS) put(k, JSONArray(lists[k] ?: emptyList<JSONObject>())) }
+    /** The lists, with [other]'s lists that AndroidCraft doesn't know (kept as they are). */
+    private fun vault(lists: Map<String, List<JSONObject>>, other: JSONObject? = null) = JSONObject().apply {
+        other?.keys()?.forEach { k -> if (k !in LISTS) put(k, other.get(k)) }
+        for (k in LISTS) put(k, JSONArray(lists[k] ?: emptyList<JSONObject>()))
+    }
 
     private fun del(o: JSONObject) = o.optBoolean("del")
     private fun t(o: JSONObject) = o.optLong("t")
@@ -254,21 +279,26 @@ object Sync {
             }
             out[kind] = list
         }
-        return vault(out)
+        return vault(out, base)
     }
 
-    /** Newer entry wins, per id (BrowserCraft's merge). */
+    /** Newer entry wins, per id (BrowserCraft's merge). Unknown lists: as the file has them. */
     private fun merge(local: JSONObject, remote: JSONObject): JSONObject {
         val out = mutableMapOf<String, List<JSONObject>>()
-        for (kind in KINDS) {
+        for (kind in LISTS) {
             val list = items(local, kind).toMutableList()
+            // (an index: thousands of imported bookmarks)
+            val at = HashMap<String, Int>()
+            list.forEachIndexed { i, o -> at.putIfAbsent(o.optString("id"), i) }
             for (r in items(remote, kind)) {
-                val i = list.indexOfFirst { it.optString("id") == r.optString("id") }
-                if (i < 0) list.add(r) else if (t(r) > t(list[i])) list[i] = r
+                val i = at[r.optString("id")]
+                if (i == null) { at[r.optString("id")] = list.size; list.add(r) } else if (t(r) > t(list[i])) list[i] = r
             }
             out[kind] = list
         }
-        return vault(out)
+        val other = JSONObject()
+        for (v in listOf(local, remote)) v.keys().forEach { k -> if (k !in LISTS) other.put(k, v.get(k)) }
+        return vault(out, other)
     }
 
     private fun stamp(v: JSONObject, kind: String) = items(v, kind).map { "${it.optString("id")}|${t(it)}|${del(it)}" }.sorted()
@@ -360,6 +390,31 @@ object Sync {
         return Passwords.decrypt(enc)?.let { try { JSONObject(it) } catch (_: Exception) { null } }
     }
 
+    /** How the bookmarks were after the last sync (null: never synced on this phone). */
+    private fun readBookmarkBase(): BookmarkBase? {
+        val arr = try { JSONArray(U.readText(bookmarkBaseFile()) ?: return null) } catch (_: Exception) { return null }
+        val out = HashMap<String, Pair<String, BookmarkSync.Item>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").takeIf { it.isNotEmpty() } ?: continue
+            val it = BookmarkSync.fromObj(o) ?: continue
+            out[it.key()] = id to it
+        }
+        return out
+    }
+
+    private fun writeBookmarkBase(items: List<Pair<String, BookmarkSync.Item>>) {
+        val arr = JSONArray()
+        for ((id, it) in items) arr.put(it.toObj(id, null))
+        U.writeAtomic(bookmarkBaseFile(), arr.toString())
+    }
+
+    /** What the phone has, copied on the UI thread. */
+    private class Lists(
+        val pwVersion: Int, val afVersion: Int, val savedVersion: Int,
+        val logins: List<Passwords.Entry>, val af: Map<String, List<JSONObject>>, val saved: List<BookmarkSync.Item>,
+    )
+
     private fun run(u: Uri, pass: String): Result<String> {
         val cr = U.ctx.contentResolver
         // 1. What BrowserCraft (and other phones) wrote.
@@ -372,16 +427,35 @@ object Sync {
         // 2. Merge with what the phone has. The lists are copied on the UI thread (where
         // they live); unlocking and locking the passwords happens here, off it (no lag).
         val base = readBase()
+        // The bookmarks as they were after the last sync. None (their first sync on this phone,
+        // or the copy of the last sync is gone): the phone's are added after the file's.
+        val bookmarkBase = if (base == null) null else readBookmarkBase()
         var merged: JSONObject? = null
+        var bookmarks: List<Pair<String, BookmarkSync.Item>> = emptyList()
         for (attempt in 1..3) {
-            val cap = onUi { Triple(Passwords.version, Autofill.version, Passwords.rawForSync() to Autofill.KINDS.associateWith { Autofill.forSync(it) }) }
-            val (raw, af) = cap.third
+            val cap = onUi {
+                Lists(
+                    Passwords.version, Autofill.version, Saved.version,
+                    Passwords.rawForSync(), Autofill.KINDS.associateWith { Autofill.forSync(it) }, Saved.forSync(),
+                )
+            }
+            val raw = cap.logins
+            val af = cap.af
+            val now = System.currentTimeMillis()
             val plain = raw.mapNotNull { e -> Passwords.decrypt(e.enc)?.let { Triple(e.realm, e.user, it) } }
             val locals = KINDS.associateWith { k ->
                 local(k, plain, af[mapOf("addresses" to "address", "cards" to "card", "paypal" to "paypal")[k]].orEmpty())
             }
             val mine = snapshot(base, locals)
+            // Bookmarks: what changed here since the last sync goes into the list from then.
+            val bList = base?.let { items(it, BOOKMARKS) }.orEmpty().map { JSONObject(it.toString()) }.toMutableList()
+            val fresh = BookmarkSync.push(bList, cap.saved, bookmarkBase, now)
+            mine.put(BOOKMARKS, JSONArray(bList))
             val m = if (remote != null) merge(mine, remote) else mine
+            // The bookmarks from the merged list (an item there twice keeps its newer entry...).
+            val mList = items(m, BOOKMARKS).toMutableList()
+            val rebuilt = BookmarkSync.pull(mList, remote?.let { items(it, BOOKMARKS) }, fresh, now)
+            m.put(BOOKMARKS, JSONArray(mList))
             // The passwords to keep, locked again here: an unchanged one keeps its entry.
             val loginsChanged = stamp(m, "logins") != stamp(mine, "logins")
             val newLogins = if (!loginsChanged) null else {
@@ -396,15 +470,24 @@ object Sync {
             }
             // Changed here meanwhile: start over with the new lists.
             val done = onUi {
-                if (Passwords.version != cap.first || Autofill.version != cap.second) false
-                else { apply(m, mine, newLogins); true }
+                if (Passwords.version != cap.pwVersion || Autofill.version != cap.afVersion || Saved.version != cap.savedVersion) false
+                else {
+                    apply(m, mine, newLogins)
+                    val shown = rebuilt.items.map { it.second.copy(pos = 0.0) }
+                    if (shown != cap.saved) {
+                        applying = true
+                        try { Saved.replaceFromSync(shown) } finally { applying = false }
+                    }
+                    true
+                }
             }
-            if (done) { merged = m; break }
+            if (done) { merged = m; bookmarks = rebuilt.items; break }
         }
         merged ?: return Result.failure(Exception(I18n.t("Could not sync: the lists kept changing - try again")))
         U.writeAtomic(baseFile(), U.obj("v" to 1, "enc" to Passwords.encrypt(merged.toString())).toString())
+        writeBookmarkBase(bookmarks)
         // 3. Write the result back, if it differs from the file.
-        if (remote == null || KINDS.any { stamp(merged, it) != stamp(remote, it) }) {
+        if (remote == null || LISTS.any { stamp(merged, it) != stamp(remote, it) }) {
             val out = encrypt(pass, salt, merged.toString().toByteArray(Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
             try {
                 val os = try { cr.openOutputStream(u, "wt") } catch (_: Exception) { cr.openOutputStream(u, "w") }
@@ -414,10 +497,11 @@ object Sync {
             }
         }
         val count = { k: String -> items(merged, k).count { !del(it) } }
+        val links = items(merged, BOOKMARKS).count { !del(it) && it.optString("kind") == "link" }
         return Result.success(
-            I18n.t("Synced: %1 passwords, %2 addresses, %3 cards, %4 PayPal")
+            I18n.t("Synced: %1 passwords, %2 addresses, %3 cards, %4 PayPal, %5 bookmarks")
                 .replace("%1", "${count("logins")}").replace("%2", "${count("addresses")}")
-                .replace("%3", "${count("cards")}").replace("%4", "${count("paypal")}"),
+                .replace("%3", "${count("cards")}").replace("%4", "${count("paypal")}").replace("%5", "$links"),
         )
     }
 }

@@ -56,7 +56,7 @@ Escrito en Kotlin sobre **Android System WebView**, el motor Chromium que usa Ch
 ### Privacidad y seguridad
 - **Primero conexiones seguras**: los enlaces http:// prueban primero https://; un sitio sin versión segura pregunta antes de abrirse.
 - **Permisos de los sitios recordados**: cámara, micrófono y ubicación se preguntan una vez por sitio; las ventanas emergentes que un sitio abre por sí mismo se bloquean.
-- **Contraseñas guardadas**: cifradas con una clave que nunca sale del teléfono; mostrarlas, copiarlas y exportarlas pide tu huella, cara o bloqueo de pantalla. **Contraseñas seguras** en los formularios de registro. **Sincronización con BrowserCraft** en tu PC mediante Dropbox o Google Drive: contraseñas, direcciones y tarjetas en un archivo cifrado con tu frase de contraseña.
+- **Contraseñas guardadas**: cifradas con una clave que nunca sale del teléfono; mostrarlas, copiarlas y exportarlas pide tu huella, cara o bloqueo de pantalla. **Contraseñas seguras** en los formularios de registro. **Sincronización con BrowserCraft** en tu PC mediante Dropbox o Google Drive: contraseñas, direcciones, tarjetas y marcadores en un archivo cifrado con tu frase de contraseña.
 - **Direcciones y pagos** — guarda direcciones, tarjetas y cuentas de PayPal (Ajustes -> Direcciones y pagos, o se ofrece tras enviar un formulario). Un botón **Rellenar** bajo el campo las rellena; el sitio nunca ve la lista, una tarjeta pide tu huella, cara o bloqueo de pantalla y el código de seguridad (CVV) nunca se guarda.
 - **Pestañas de incógnito** con su propio almacén de cookies, sin capturas de pantalla. Sin cuenta, sin telemetría, sin analíticas.
 

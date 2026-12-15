@@ -51,6 +51,51 @@ object Saved {
             else arr.put(linkJson(n.link!!))
         }
         U.writeAtomic(file(), arr.toString(2))
+        version++
+        // To BrowserCraft and other phones a few seconds later (if sync is on).
+        Sync.changed()
+    }
+
+    // ---- sync with BrowserCraft (Sync.kt, BookmarkSync.kt) -------------------------------------
+
+    /** Goes up with every change (sync checks nothing changed while it worked). */
+    var version = 0
+        private set
+
+    /** The bookmarks as one list: each folder followed by its links. */
+    fun forSync(): List<BookmarkSync.Item> {
+        val out = ArrayList<BookmarkSync.Item>()
+        for (n in nodes()) {
+            val f = n.folder
+            if (f == null) {
+                n.link?.takeIf { it.url.isNotEmpty() }?.let { out.add(BookmarkSync.link("", it.title, it.url, it.icon)) }
+            } else {
+                // (an imported folder may have no name: in the sync it is "Folder", as in BrowserCraft)
+                val title = f.ifEmpty { "Folder" }
+                out.add(BookmarkSync.folder(title))
+                n.items.filter { it.url.isNotEmpty() }.forEach { out.add(BookmarkSync.link(title, it.title, it.url, it.icon)) }
+            }
+        }
+        return out
+    }
+
+    /** The bookmarks after a sync (in order, each folder followed by its links). */
+    fun replaceFromSync(items: List<BookmarkSync.Item>) {
+        // Icons that are not web addresses (from an import) are not synced: kept here.
+        val icons = HashMap<String, String>()
+        for (n in nodes()) (listOfNotNull(n.link) + n.items).forEach { if (it.icon.isNotEmpty()) icons.putIfAbsent(it.url, it.icon) }
+        val out = mutableListOf<Node>()
+        for (it in items) {
+            val l = Link(it.title, it.url, it.icon.ifEmpty { icons[it.url] ?: "" })
+            when {
+                it.isFolder -> out.add(Node(folder = it.title))
+                it.folder.isEmpty() -> out.add(Node(link = l))
+                else -> out.lastOrNull { n -> n.folder == it.folder }?.items?.add(l)
+            }
+        }
+        list = out
+        save()
+        sync()
     }
 
     fun displayTitle(l: Link) = l.title.trim().ifEmpty { U.siteOf(l.url) }

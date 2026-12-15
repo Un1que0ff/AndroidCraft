@@ -56,7 +56,7 @@ Written in Kotlin on top of **Android System WebView**, the Chromium engine Chro
 ### Privacy and safety
 - **Secure connections first** - http:// links try https:// first; a site without a secure version asks before it opens.
 - **Site permissions remembered** - camera, microphone and location are asked once per site; pop-ups a site opens by itself are blocked.
-- **Saved passwords** - encrypted with a key that never leaves the phone; showing, copying and exporting ask for your fingerprint, face or screen lock. **Strong passwords** offered in sign-up forms. **Sync with BrowserCraft** on your PC through Dropbox or Google Drive: passwords, addresses and cards in one file encrypted with your passphrase.
+- **Saved passwords** - encrypted with a key that never leaves the phone; showing, copying and exporting ask for your fingerprint, face or screen lock. **Strong passwords** offered in sign-up forms. **Sync with BrowserCraft** on your PC through Dropbox or Google Drive: passwords, addresses, cards and bookmarks in one file encrypted with your passphrase.
 - **Addresses and payments** - save addresses, cards and PayPal accounts (Settings -> Addresses and payments, or offered after you send a form). A **Fill in** button under a form's field fills them in; the website never sees the list, a card needs your fingerprint, face or screen lock, and the security code (CVV) is never saved.
 - **Incognito tabs** with their own cookie store, no screenshots of them. No account, no telemetry, no analytics.
 

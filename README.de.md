@@ -56,7 +56,7 @@ Geschrieben in Kotlin auf **Android System WebView**, der Chromium-Engine, die a
 ### Datenschutz und Sicherheit
 - **Zuerst sichere Verbindungen** – http://-Links versuchen zuerst https://; eine Seite ohne sichere Version öffnet erst nach einer Frage.
 - **Website-Berechtigungen werden gemerkt** – Kamera, Mikrofon und Standort werden einmal pro Seite gefragt; Pop-ups, die eine Seite von selbst öffnet, werden blockiert.
-- **Gespeicherte Passwörter** – verschlüsselt mit einem Schlüssel, der das Telefon nie verlässt; Anzeigen, Kopieren und Exportieren fragen nach Fingerabdruck, Gesicht oder Displaysperre. **Starke Passwörter** in Registrierungsformularen. **Synchronisierung mit BrowserCraft** auf dem PC über Dropbox oder Google Drive: Passwörter, Adressen und Karten in einer mit deiner Passphrase verschlüsselten Datei.
+- **Gespeicherte Passwörter** – verschlüsselt mit einem Schlüssel, der das Telefon nie verlässt; Anzeigen, Kopieren und Exportieren fragen nach Fingerabdruck, Gesicht oder Displaysperre. **Starke Passwörter** in Registrierungsformularen. **Synchronisierung mit BrowserCraft** auf dem PC über Dropbox oder Google Drive: Passwörter, Adressen, Karten und Lesezeichen in einer mit deiner Passphrase verschlüsselten Datei.
 - **Adressen und Zahlungen** — Adressen, Karten und PayPal-Konten speichern (Einstellungen -> Adressen und Zahlungen, oder nach dem Absenden eines Formulars angeboten). Eine Schaltfläche **Ausfüllen** unter dem Feld füllt sie ein; die Website sieht die Liste nie, eine Karte braucht Fingerabdruck, Gesicht oder Displaysperre, und die Prüfnummer (CVV) wird nie gespeichert.
 - **Inkognito-Tabs** mit eigenem Cookie-Speicher, ohne Bildschirmfotos. Kein Konto, keine Telemetrie, keine Analyse.
 
