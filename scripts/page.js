@@ -334,13 +334,28 @@
       var ob = function (el) { return el ? getComputedStyle(el).overscrollBehaviorY : ''; };
       return ob(r) === 'none' || ob(r) === 'contain' || ob(b) === 'none' || ob(b) === 'contain';
     };
+    // A place that doesn't scroll up and down with the finger (touch-action: none, pan-x...):
+    // a signature or drawing pad, a map, a slider. Many draw with pointer events, which never
+    // mark the touch as their own: the address bar followed the finger and the page moved.
+    var noPanY = function (el) {
+      for (; el && el.nodeType === 1; el = el.parentElement) {
+        var ta = getComputedStyle(el).touchAction;
+        if (ta && ta !== 'auto' && ta !== 'manipulation' && !/pan-y|pan-up|pan-down/.test(ta)) return true;
+        if (el === document.body) break;
+      }
+      return false;
+    };
     window.addEventListener('touchstart', function (e) {
       vetoed = false;
-      if (e.touches.length > 1 || scrolledUp(e.target)) { vetoed = true; send({ t: 'own_touch' }); }
+      if (e.touches.length > 1 || scrolledUp(e.target) || noPanY(e.target)) { vetoed = true; send({ t: 'own_touch' }); }
       // overscroll-behavior: no pull to reload, but the address bar still follows the finger.
       else if (noPull()) send({ t: 'own_touch', pull: true });
     }, { capture: true, passive: true });
-    // After the page's own handlers (this one is added first, on window, bubbling: it runs last).
+    // After the page's own handlers (these are added first, on window, bubbling: they run last).
+    // A drawing pad that keeps the touch from its very start.
+    window.addEventListener('touchstart', function (e) {
+      if (!vetoed && e.defaultPrevented) { vetoed = true; send({ t: 'own_touch' }); }
+    }, { passive: true });
     window.addEventListener('touchmove', function (e) {
       if (!vetoed && e.defaultPrevented) { vetoed = true; send({ t: 'own_touch' }); }
     }, { passive: true });

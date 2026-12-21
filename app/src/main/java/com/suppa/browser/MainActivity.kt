@@ -33,7 +33,13 @@ class MainActivity : Activity() {
 
         /** AndroidCraft's window exists (its tabs can be used). */
         fun isRunning() = ::act.isInitialized && !act.isDestroyed
+
+        /** A window of AndroidCraft was made in this process already. */
+        private var made = false
     }
+
+    /** Only here to start AndroidCraft again cleanly (see onCreate): does nothing else. */
+    private var stale = false
 
     lateinit var root: FrameLayout
     lateinit var stage: FrameLayout
@@ -59,6 +65,25 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        // Android closed AndroidCraft's window but kept its process (swiped away, low memory,
+        // a link app still connected...). Its tabs, menus, tabs screen and bar still belong to
+        // the old window: restoring the tabs again doubled them (33 -> 66), the tabs button and
+        // ≡ answered no more, the bar could be gone. So: the tabs are saved, and AndroidCraft
+        // starts again in a new process, with the link it was opened for (if any).
+        if (made) {
+            stale = true
+            restarting = true
+            if (Tabs.tabs.isNotEmpty()) Tabs.saveSession(sync = true)
+            CookieManager.getInstance().flush()
+            startActivity(
+                Intent(this, Restarter::class.java).putExtra("pid", android.os.Process.myPid())
+                    .putExtra("next", Intent(intent).setComponent(android.content.ComponentName(this, MainActivity::class.java)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            finish()
+            return
+        }
+        made = true
         act = this
         U.ctx = applicationContext
         Prefs.load()
@@ -653,6 +678,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (stale) return
         if (!restarting) Tabs.saveSession()
         CookieManager.getInstance().flush()
         Tabs.activeView()?.onPause()
@@ -668,6 +694,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (stale) return
         stopped = true
         // In the background, pages stop running (no battery used), unless a tab plays sound,
         // is kept awake, may show notifications, or a video plays in its small window.
@@ -681,6 +708,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (stale) return
         stopped = false
         if (timersPaused) { (Tabs.activeView() ?: Tabs.tabs.firstNotNullOfOrNull { it.view })?.resumeTimers(); timersPaused = false }
         Tabs.activeView()?.onResume()
@@ -702,6 +730,7 @@ class MainActivity : Activity() {
     private var restarting = false
 
     override fun onDestroy() {
+        if (stale) { super.onDestroy(); return }
         if (isFinishing && !restarting) Tabs.saveSession()
         super.onDestroy()
     }

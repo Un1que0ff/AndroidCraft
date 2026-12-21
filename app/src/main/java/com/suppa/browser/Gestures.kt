@@ -28,6 +28,10 @@ class PageView(ctx: Context) : WebView(ctx) {
      * of the finger's moves are passed on with it (a clean new touch, like a real one).
      */
     private var newDown = 0L
+    /** Where that new touch started on screen, and whether the finger has moved from there since. */
+    private var newDownX = 0f
+    private var newDownY = 0f
+    private var newDownMoved = false
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) newDown = 0L
@@ -38,6 +42,16 @@ class PageView(ctx: Context) : WebView(ctx) {
         when (out) {
             Gestures.Out.PASS -> {
                 if (newDown == 0L) return pass(e)
+                if (!newDownMoved && e.actionMasked == MotionEvent.ACTION_MOVE) {
+                    val slop = ViewConfiguration.get(context).scaledTouchSlop
+                    if (abs(e.rawX - newDownX) > slop || abs(e.rawY - newDownY) > slop) newDownMoved = true
+                }
+                // The finger let go without moving in the new touch: to the page that would be a
+                // tap, and the link under the finger opened after a swipe. It is called off instead.
+                if (e.actionMasked == MotionEvent.ACTION_UP && !newDownMoved) {
+                    send(e, MotionEvent.ACTION_CANCEL, e.y, e.eventTime)
+                    return true
+                }
                 val c = withDownTime(e, newDown)
                 if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) newDown = 0L
                 return try { pass(c) } finally { c.recycle() }
@@ -68,6 +82,7 @@ class PageView(ctx: Context) : WebView(ctx) {
             else -> e.downTime
         }
         newDown = if (action == MotionEvent.ACTION_DOWN) time else 0L
+        if (action == MotionEvent.ACTION_DOWN) { newDownX = e.rawX; newDownY = e.rawY; newDownMoved = false }
         val m = MotionEvent.obtain(down, time, action, 1, pp, pc, e.metaState, e.buttonState,
             e.xPrecision, e.yPrecision, e.deviceId, e.edgeFlags, e.source, e.flags)
         m.offsetLocation(e.x - e.rawX, y - e.rawY)
