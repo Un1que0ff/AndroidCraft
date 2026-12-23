@@ -31,7 +31,7 @@ object Menus {
             Item.row(
                 listOf(
                     RowButton(1, "forward", "Forward", v?.canGoForward() == true),
-                    RowButton(60, "star", if (saved) "Remove bookmark" else "Bookmark this page", web, saved),
+                    RowButton(60, "star", if (saved) "Remove bookmark" else "Bookmark this page", web && t?.incognito == false, saved),
                     RowButton(11, "share", "Share...", web),
                     RowButton(36, "info", "Site info and settings", web),
                     RowButton(2, "reopen", "Reload"),
@@ -162,18 +162,13 @@ object Menus {
                 35 -> Commands.run("reader")
                 66 -> Commands.run("translate_page")
                 69 -> Tabs.closeDuplicates()
+                // (Through Settings: an open Settings page shows the change too.)
                 68 -> {
-                    Prefs.blackPages = !Prefs.blackPages
-                    Prefs.save()
-                    Content.invalidate()
+                    PagesHost.set("black_pages", !Prefs.blackPages)
                     // (The page script is added when a page starts: this page loads again.)
                     Tabs.activeView()?.reload()
                 }
-                67 -> {
-                    Prefs.darkPages = !Prefs.darkPages
-                    Prefs.save()
-                    Tabs.applySettings()
-                }
+                67 -> PagesHost.set("dark_pages", !Prefs.darkPages)
                 36 -> U.later(30) { Commands.run("site_info") }
                 37 -> Commands.run("copy_link")
                 38 -> U.later(30) { Commands.run("add_home") }
@@ -234,18 +229,20 @@ object Menus {
 
     // ---- Bookmarks: their own popup from the ≡ menu ----------------------------------------
 
-    private const val LINK = 1000L
-    private const val L_NEW = 2000L
-    private const val L_INC = 3000L
-    private const val L_REN = 4000L
-    private const val L_DEL = 5000L
-    private const val F_ALL = 6000L
-    private const val IN = 100_000L          // + folder * 1000 + j
-    private const val IN_NEW = 1_000_000L
-    private const val IN_INC = 2_000_000L
-    private const val IN_REN = 3_000_000L
-    private const val IN_DEL = 4_000_000L
-    private const val IN_OUT = 5_000_000L
+    // (Room for many synced bookmarks: up to ten million at the top, a million in each folder.)
+    private const val LINK = 10_000_000L     // + i
+    private const val L_NEW = 20_000_000L
+    private const val L_INC = 30_000_000L
+    private const val L_REN = 40_000_000L
+    private const val L_DEL = 50_000_000L
+    private const val F_ALL = 60_000_000L
+    private const val PER = 1_000_000L
+    private const val IN = 1_000_000_000_000L   // + folder * PER + j
+    private const val IN_NEW = 2_000_000_000_000L
+    private const val IN_INC = 3_000_000_000_000L
+    private const val IN_REN = 4_000_000_000_000L
+    private const val IN_DEL = 5_000_000_000_000L
+    private const val IN_OUT = 6_000_000_000_000L
 
     private fun bookmarkItems(): List<Item> {
         val items = mutableListOf(Item(0, "Bookmarks").enabled(false), Item.sep())
@@ -266,7 +263,7 @@ object Menus {
             } else {
                 val sub = mutableListOf<Item>()
                 n.items.forEachIndexed { j, l ->
-                    val p = i * 1000L + j
+                    val p = i * PER + j
                     sub.add(
                         Item(IN + p, Saved.displayTitle(l)).icon(Saved.iconOf(l)).ctx(
                             listOf(
@@ -307,16 +304,18 @@ object Menus {
 
     private fun pickBookmark(id: Long) {
         fun link(i: Int, j: Int = -1) = Saved.getLink(if (j < 0) listOf(i) else listOf(i, j))
+        fun f(p: Long) = (p / PER).toInt()
+        fun j(p: Long) = (p % PER).toInt()
         when {
             id == 10L -> Saved.toggleActive()
             id == 11L -> Popup.prompt("New folder", "New folder") { name -> if (!name.isNullOrBlank()) Saved.newFolder(name.trim()) }
             id == 12L -> Commands.run("show_saved")
-            id >= IN_OUT -> { val p = id - IN_OUT; Saved.moveItem(listOf((p / 1000).toInt(), (p % 1000).toInt()), "before", (p / 1000).toInt() + 1) }
-            id >= IN_DEL -> { val p = id - IN_DEL; Saved.delete(listOf((p / 1000).toInt(), (p % 1000).toInt())) }
-            id >= IN_REN -> { val p = id - IN_REN; rename(listOf((p / 1000).toInt(), (p % 1000).toInt())) }
-            id >= IN_INC -> { val p = id - IN_INC; link((p / 1000).toInt(), (p % 1000).toInt())?.let { Tabs.openUrl(it.url, "inc") } }
-            id >= IN_NEW -> { val p = id - IN_NEW; link((p / 1000).toInt(), (p % 1000).toInt())?.let { Tabs.openUrl(it.url, "new") } }
-            id >= IN -> { val p = id - IN; link((p / 1000).toInt(), (p % 1000).toInt())?.let { Tabs.openUrl(it.url, "same") } }
+            id >= IN_OUT -> { val p = id - IN_OUT; Saved.moveItem(listOf(f(p), j(p)), "before", f(p) + 1) }
+            id >= IN_DEL -> { val p = id - IN_DEL; Saved.delete(listOf(f(p), j(p))) }
+            id >= IN_REN -> { val p = id - IN_REN; rename(listOf(f(p), j(p))) }
+            id >= IN_INC -> { val p = id - IN_INC; link(f(p), j(p))?.let { Tabs.openUrl(it.url, "inc") } }
+            id >= IN_NEW -> { val p = id - IN_NEW; link(f(p), j(p))?.let { Tabs.openUrl(it.url, "new") } }
+            id >= IN -> { val p = id - IN; link(f(p), j(p))?.let { Tabs.openUrl(it.url, "same") } }
             id >= F_ALL -> Saved.openAll((id - F_ALL).toInt())
             id >= L_DEL -> Saved.delete(listOf((id - L_DEL).toInt()))
             id >= L_REN -> rename(listOf((id - L_REN).toInt()))

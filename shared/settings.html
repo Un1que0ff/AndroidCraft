@@ -832,7 +832,8 @@ function toHex(v) {
 let colorTimer = 0;
 function renderColors() {
   const box = $('color-list');
-  $('colors-theme').textContent = '- ' + (S.dark ? 'dark' : 'light') + ' theme';
+  // (Its own text node: i18n.js translates "dark theme", not "- dark theme".)
+  $('colors-theme').replaceChildren('- ', S.dark ? 'dark theme' : 'light theme');
   if (!box.childElementCount) {
     for (const [name, label, hint] of COLORS_ALL) {
       const row = document.createElement('div');

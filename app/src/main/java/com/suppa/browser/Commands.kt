@@ -22,7 +22,7 @@ object Commands {
                 "AndroidCraft ${U.version()} · Android ${android.os.Build.VERSION.RELEASE} · WebView $wv · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
         ) else Triple("Feature: ", "enhancement", "**What I would like**\n\n\n**Why it would help**\n\n")
         val e = { x: String -> android.net.Uri.encode(x) }
-        Tabs.newTab("https://github.com/Un1que0ff/suppa-android/issues/new?labels=$label&title=${e(title)}&body=${e(body)}", true)
+        Tabs.newTab("https://github.com/Un1que0ff/AndroidCraft/issues/new?labels=$label&title=${e(title)}&body=${e(body)}", true)
         Switcher.close()
     }
 
@@ -101,7 +101,7 @@ object Commands {
             "about" -> Popup.message(
                 "AndroidCraft ${U.version()}",
                 "A small, fast, private browser with a built-in ad blocker, tab groups, saved tabs and your own interface.\n" +
-                    "Engine: Android System WebView ${PagesHost.engineVersion()}\nhttps://github.com/Un1que0ff/suppa-android",
+                    "Engine: Android System WebView ${PagesHost.engineVersion()}\nhttps://github.com/Un1que0ff/AndroidCraft",
             )
             "exit" -> { Tabs.saveSession(); act.finishAndRemoveTask() }
             "adblock_toggle" -> PagesHost.set("adblock", !Prefs.adblock)

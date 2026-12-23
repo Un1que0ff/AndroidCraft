@@ -126,7 +126,8 @@ function render() {
     const s = document.createElement('small');
     // (Dates in the interface language, not the phone's, when Settings chose another one.)
     const when = new Date(d.t).toLocaleString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    s.textContent = d.status + '  ·  ' + host(d.url) + '  ·  ' + when;
+    // (A file saved from a page, with no address: no empty part between two dots.)
+    s.textContent = [d.status, host(d.url), when].filter(Boolean).join('  ·  ');
     what.append(b, s);
     if (d.state === 'active' || d.state === 'paused') {
       const bar = document.createElement('div');

@@ -14,8 +14,8 @@ import java.net.URL
  * can be installed with one tap; Android asks to confirm the install.
  */
 object Updater {
-    private const val API = "https://api.github.com/repos/Un1que0ff/suppa-android/releases"
-    private const val PAGE = "https://github.com/Un1que0ff/suppa-android/releases"
+    private const val API = "https://api.github.com/repos/Un1que0ff/AndroidCraft/releases"
+    private const val PAGE = "https://github.com/Un1que0ff/AndroidCraft/releases"
     private fun stampFile() = File(U.dataDir(), "update_check.txt")
     private fun lastRunFile() = File(U.dataDir(), "last_version.txt")
 
@@ -45,8 +45,9 @@ object Updater {
 
     fun check(manual: Boolean) {
         U.bg {
-            U.writeAtomic(stampFile(), System.currentTimeMillis().toString())
             val rel = get("$API/latest")
+            // (Offline at the time: asked again at the next start, not a day later.)
+            if (rel != null) U.writeAtomic(stampFile(), System.currentTimeMillis().toString())
             U.ui {
                 if (rel == null) {
                     if (manual) Popup.message("Check for updates", "Could not reach GitHub. Try again later.")

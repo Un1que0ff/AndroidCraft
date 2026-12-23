@@ -35,6 +35,8 @@ document.addEventListener('DOMContentLoaded',fix);window.addEventListener('load'
         val sb = StringBuilder()
         // (before page.js: it reads it when it starts)
         if (Prefs.autofill) sb.append(";window.__acAutofill=${U.obj("address" to I18n.t("Fill in an address"), "card" to I18n.t("Fill in a card"), "paypal" to I18n.t("Fill in PayPal"))};\n")
+        // The texts page.js shows in websites, in the interface language.
+        sb.append(";window.__acText=${U.obj("strong" to I18n.t("Use a strong password:"))};\n")
         sb.append(U.script("page.js") ?: "")
         if (Prefs.autoCookies) {
             sb.append("\n;window.__suppaCookieMode=${U.jsStr(Prefs.cookieMode)};")
@@ -66,7 +68,12 @@ document.addEventListener('DOMContentLoaded',fix);window.addEventListener('load'
                 sb.append("(document.head||document.documentElement).appendChild(l);})();")
             }
         }
-        sb.append("\n;window.__acGoogle={webOnly:${Prefs.webOnly},accent:${U.jsStr(Prefs.accentColor())}};")
+        val webOnly = U.obj(
+            "label" to I18n.t("Web only"),
+            "on" to I18n.t("Web only is on: plain web results, without AI Overview and ads, for every search. Tap to turn it off"),
+            "off" to I18n.t("Web only: plain web results, without AI Overview and ads. Tap to turn it on for every search"),
+        )
+        sb.append("\n;window.__acGoogle={webOnly:${Prefs.webOnly},accent:${U.jsStr(Prefs.accentColor())},text:$webOnly};")
         sb.append(U.script("google.js") ?: "")
         if (Prefs.flash) sb.append("\n;window.__bcFlashOn=true;").append(U.script("flash.js") ?: "")
         sb.append(userScripts())

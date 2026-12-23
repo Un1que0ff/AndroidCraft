@@ -40,7 +40,15 @@ object Passwords {
 
     // ---- encryption ---------------------------------------------------------------------
 
-    private fun key(): SecretKey {
+    /** (Found once: opening the keystore for every password took a moment each, e.g. for a sync of hundreds.) */
+    @Volatile private var keyHandle: SecretKey? = null
+
+    @Synchronized private fun key(): SecretKey {
+        keyHandle?.let { return it }
+        return findKey().also { keyHandle = it }
+    }
+
+    private fun findKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey("suppa_passwords", null) as? SecretKey)?.let { return it }
         val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -117,14 +125,16 @@ object Passwords {
         return out
     }
 
-    private fun put(realm: String, url: String, user: String, pass: String) {
+    private fun put(realm: String, url: String, user: String, pass: String) = putLocked(realm, url, user, encrypt(pass))
+
+    private fun putLocked(realm: String, url: String, user: String, enc: String) {
         val e = items().firstOrNull { it.realm == realm && it.user == user }
         if (e != null) {
-            e.enc = encrypt(pass)
+            e.enc = enc
             e.url = url
             e.t = System.currentTimeMillis()
         } else {
-            items().add(Entry(realm, url, user, encrypt(pass), System.currentTimeMillis()))
+            items().add(Entry(realm, url, user, enc, System.currentTimeMillis()))
         }
     }
 
@@ -240,26 +250,31 @@ object Passwords {
     fun importCsv() {
         MainActivity.act.openDocument(arrayOf("text/*", "application/csv", "text/comma-separated-values", "application/octet-stream")) { uri ->
             uri ?: return@openDocument
-            val text = try { U.ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
-            val rows = parseCsv(text?.trimStart('﻿') ?: "")
-            if (rows.size < 2) { Popup.message("Import passwords", "No passwords found in this file."); return@openDocument }
-            val head = rows[0].map { it.trim().lowercase() }
-            val iu = head.indexOfFirst { it == "url" || it == "origin" || it == "login_uri" }
-            val iuser = head.indexOfFirst { it == "username" || it == "login_username" }
-            val ip = head.indexOfFirst { it == "password" || it == "login_password" }
-            if (iu < 0 || ip < 0) { Popup.message("Import passwords", "This is not a password export (it needs url and password columns)."); return@openDocument }
-            var n = 0
-            for (r in rows.drop(1)) {
-                val url = r.getOrNull(iu)?.trim() ?: continue
-                val pass = r.getOrNull(ip) ?: continue
-                if (!url.startsWith("http") || pass.isEmpty()) continue
-                val origin = try { android.net.Uri.parse(url).let { "${it.scheme}://${it.authority}" } } catch (_: Exception) { continue }
-                put(origin, url, r.getOrNull(iuser) ?: "", pass)
-                n++
+            // (Off the main thread: each password is locked by the phone's keystore, hundreds took seconds.)
+            U.bg {
+                val text = try { U.ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
+                val rows = parseCsv(text?.trimStart('﻿') ?: "")
+                if (rows.size < 2) { U.ui { Popup.message("Import passwords", "No passwords found in this file.") }; return@bg }
+                val head = rows[0].map { it.trim().lowercase() }
+                val iu = head.indexOfFirst { it == "url" || it == "origin" || it == "login_uri" }
+                val iuser = head.indexOfFirst { it == "username" || it == "login_username" }
+                val ip = head.indexOfFirst { it == "password" || it == "login_password" }
+                if (iu < 0 || ip < 0) { U.ui { Popup.message("Import passwords", "This is not a password export (it needs url and password columns).") }; return@bg }
+                val found = mutableListOf<Array<String>>()
+                for (r in rows.drop(1)) {
+                    val url = r.getOrNull(iu)?.trim() ?: continue
+                    val pass = r.getOrNull(ip) ?: continue
+                    if (!url.startsWith("http") || pass.isEmpty()) continue
+                    val origin = try { android.net.Uri.parse(url).let { "${it.scheme}://${it.authority}" } } catch (_: Exception) { continue }
+                    found.add(arrayOf(origin, url, r.getOrNull(iuser) ?: "", encrypt(pass)))
+                }
+                U.ui {
+                    found.forEach { putLocked(it[0], it[1], it[2], it[3]) }
+                    save()
+                    Popup.message("Import passwords", I18n.f("{} passwords imported. You can now delete the .csv file: it holds them as plain text.", found.size))
+                    PagesHost.broadcast()
+                }
             }
-            save()
-            Popup.message("Import passwords", I18n.f("{} passwords imported. You can now delete the .csv file: it holds them as plain text.", n))
-            PagesHost.broadcast()
         }
     }
 
@@ -268,11 +283,20 @@ object Passwords {
             if (!ok) return@require
             MainActivity.act.createDocument("AndroidCraft passwords.csv", "text/csv") { uri ->
                 uri ?: return@createDocument
-                fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-                val sb = StringBuilder("name,url,username,password\n")
-                for (e in items()) sb.append(listOf(U.siteOf(e.realm), e.url.ifEmpty { e.realm }, e.user, decrypt(e.enc) ?: "").joinToString(",") { q(it) }).append('\n')
-                U.ctx.contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
-                Popup.message("Export passwords", I18n.f("{} passwords exported. The file holds them as plain text - keep it safe.", items().size))
+                val all = rawForSync()
+                // (Unlocked off the main thread: hundreds of passwords took seconds.)
+                U.bg {
+                    fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+                    val sb = StringBuilder("name,url,username,password\n")
+                    for (e in all) sb.append(listOf(U.siteOf(e.realm), e.url.ifEmpty { e.realm }, e.user, decrypt(e.enc) ?: "").joinToString(",") { q(it) }).append('\n')
+                    val ok = try {
+                        U.ctx.contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) } != null
+                    } catch (e: Exception) { U.log("export passwords: $e"); false }
+                    U.ui {
+                        if (ok) Popup.message("Export passwords", I18n.f("{} passwords exported. The file holds them as plain text - keep it safe.", all.size))
+                        else Popup.message("Export passwords", "This file could not be written.")
+                    }
+                }
             }
         }
     }

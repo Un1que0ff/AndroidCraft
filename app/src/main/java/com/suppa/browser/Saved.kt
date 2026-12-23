@@ -50,11 +50,32 @@ object Saved {
             if (n.folder != null) arr.put(U.obj("folder" to n.folder, "items" to JSONArray().apply { n.items.forEach { put(linkJson(it)) } }))
             else arr.put(linkJson(n.link!!))
         }
-        U.writeAtomic(file(), arr.toString(2))
+        urls = null
+        // Written in the background (thousands of synced bookmarks took a moment), the newest last.
+        pendingText = arr.toString(2)
+        U.bg { flush() }
         version++
         // To BrowserCraft and other phones a few seconds later (if sync is on).
         Sync.changed()
     }
+
+    @Volatile private var pendingText: String? = null
+    private val writing = Any()
+
+    /** A backup is being restored (AndroidCraft restarts after it): nothing more is written over its file. */
+    @Volatile var frozen = false
+
+    /** Writes a change still waiting to be written (before a backup or a restore reads or replaces the file). */
+    fun flush() {
+        synchronized(writing) {
+            val text = pendingText ?: return
+            pendingText = null
+            if (!frozen) U.writeAtomic(file(), text)
+        }
+    }
+
+    /** Every saved address (the star is asked about on every page). */
+    private var urls: HashSet<String>? = null
 
     // ---- sync with BrowserCraft (Sync.kt, BookmarkSync.kt) -------------------------------------
 
@@ -112,7 +133,17 @@ object Saved {
         Tabs.requestSync()
     }
 
-    fun contains(url: String) = url.isNotEmpty() && nodes().any { n -> n.link?.url == url || n.items.any { it.url == url } }
+    fun contains(url: String): Boolean {
+        if (url.isEmpty()) return false
+        val set = urls ?: HashSet<String>().also { s ->
+            for (n in nodes()) {
+                n.link?.let { s.add(it.url) }
+                n.items.forEach { s.add(it.url) }
+            }
+            urls = s
+        }
+        return url in set
+    }
 
     fun add(l: Link) {
         if (contains(l.url)) return

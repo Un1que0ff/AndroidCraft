@@ -25,6 +25,7 @@ object Backup {
             U.bg {
                 var n = 0
                 History.checkpoint()
+                Saved.flush()
                 try {
                 U.ctx.contentResolver.openOutputStream(uri)?.use { os ->
                     ZipOutputStream(os).use { zip ->
@@ -63,6 +64,10 @@ object Backup {
                 Tabs.sessionFrozen = true
                 U.bg {
                     var n = 0
+                    // Nothing writes over the restored files (a sync that just started, bookmarks still being written).
+                    Sync.freeze()
+                    Saved.flush()
+                    Saved.frozen = true
                     History.closeDb()
                     try {
                     U.ctx.contentResolver.openInputStream(uri)?.use { ins ->
@@ -99,34 +104,51 @@ object Backup {
     fun importBookmarks() {
         MainActivity.act.openDocument(arrayOf("text/html", "text/*", "application/octet-stream")) { uri ->
             uri ?: return@openDocument
-            val html = try { U.ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null } ?: return@openDocument
-            val nodes = mutableListOf<Node>()
-            val stack = ArrayDeque<String>()
-            var pendingFolder: String? = null
-            val folders = LinkedHashMap<String, Node>()
-            val tag = Regex("""<(/?)(DL|H3|A)\b([^>]*)>(?:([^<]*))?""", RegexOption.IGNORE_CASE)
-            for (m in tag.findAll(html)) {
-                val close = m.groupValues[1] == "/"
-                val name = m.groupValues[2].uppercase()
-                when {
-                    name == "H3" && !close -> pendingFolder = unescape(m.groupValues[4])
-                    name == "DL" && !close -> { stack.addLast(pendingFolder ?: ""); pendingFolder = null }
-                    name == "DL" && close -> stack.removeLastOrNull()
-                    name == "A" && !close -> {
-                        val href = Regex("""HREF="([^"]*)"""", RegexOption.IGNORE_CASE).find(m.groupValues[3])?.groupValues?.get(1) ?: continue
-                        if (!href.startsWith("http")) continue
-                        val icon = Regex("""ICON_URI="([^"]*)"""", RegexOption.IGNORE_CASE).find(m.groupValues[3])?.groupValues?.get(1) ?: ""
-                        val link = Link(unescape(m.groupValues[4]).trim(), unescape(href), if (icon.startsWith("http")) icon else "")
-                        // Saved tabs have one level of folders: the innermost named folder.
-                        val folder = stack.lastOrNull { it.isNotEmpty() && it != "Bookmarks bar" && it != "Bookmarks Toolbar" && it != "Favorites bar" }
-                        if (folder == null) nodes.add(Node(link = link))
-                        else folders.getOrPut(folder) { Node(folder = folder).also { nodes.add(it) } }.items.add(link)
+            // (Read off the main thread: a file from Chrome, with every site's icon in it, can be megabytes.)
+            U.bg {
+                val html = try { U.ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
+                val nodes = html?.let { parseBookmarks(it) }
+                U.ui {
+                    if (nodes == null) {
+                        Popup.message("Import bookmarks", "This file could not be read.")
+                    } else {
+                        val n = Saved.addImported(nodes)
+                        Popup.message("Import bookmarks", if (n == 0) "No new bookmarks found in this file." else I18n.f("{} bookmarks imported. They are in ≡ -> Bookmarks.", n))
                     }
                 }
             }
-            val n = Saved.addImported(nodes)
-            Popup.message("Import bookmarks", if (n == 0) "No new bookmarks found in this file." else I18n.f("{} bookmarks imported. They are in ≡ -> Bookmarks.", n))
         }
+    }
+
+    private val HREF = Regex("""HREF="([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val ICON_URI = Regex("""ICON_URI="([^"]*)"""", RegexOption.IGNORE_CASE)
+
+    private fun parseBookmarks(html: String): List<Node> {
+        val nodes = mutableListOf<Node>()
+        val stack = ArrayDeque<String>()
+        var pendingFolder: String? = null
+        val folders = LinkedHashMap<String, Node>()
+        val tag = Regex("""<(/?)(DL|H3|A)\b([^>]*)>(?:([^<]*))?""", RegexOption.IGNORE_CASE)
+        for (m in tag.findAll(html)) {
+            val close = m.groupValues[1] == "/"
+            val name = m.groupValues[2].uppercase()
+            when {
+                name == "H3" && !close -> pendingFolder = unescape(m.groupValues[4])
+                name == "DL" && !close -> { stack.addLast(pendingFolder ?: ""); pendingFolder = null }
+                name == "DL" && close -> stack.removeLastOrNull()
+                name == "A" && !close -> {
+                    val href = HREF.find(m.groupValues[3])?.groupValues?.get(1) ?: continue
+                    if (!href.startsWith("http")) continue
+                    val icon = ICON_URI.find(m.groupValues[3])?.groupValues?.get(1) ?: ""
+                    val link = Link(unescape(m.groupValues[4]).trim(), unescape(href), if (icon.startsWith("http")) icon else "")
+                    // Saved tabs have one level of folders: the innermost named folder.
+                    val folder = stack.lastOrNull { it.isNotEmpty() && it != "Bookmarks bar" && it != "Bookmarks Toolbar" && it != "Favorites bar" }
+                    if (folder == null) nodes.add(Node(link = link))
+                    else folders.getOrPut(folder) { Node(folder = folder).also { nodes.add(it) } }.items.add(link)
+                }
+            }
+        }
+        return nodes
     }
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")

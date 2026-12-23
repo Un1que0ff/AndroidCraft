@@ -98,19 +98,7 @@ class MainActivity : Activity() {
         edgeToEdge()
 
         // The bar
-        val bar = WebView(this)
-        bar.settings.javaScriptEnabled = true
-        bar.setBackgroundColor(Color.parseColor(Prefs.color("bg")))
-        bar.isVerticalScrollBarEnabled = false
-        bar.isHorizontalScrollBarEnabled = false
-        bar.overScrollMode = View.OVER_SCROLL_NEVER
-        bar.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = Bridge.serve(r.url.toString(), true)
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
-        }
-        Bar.view = bar
-        Bar.initTouch()
-        Bridge.attach(bar) { _, _, text -> Bar.onMessage(text) }
+        val bar = makeBar()
         stage.addView(bar, FrameLayout.LayoutParams(-1, -1))
 
         // The page
@@ -143,6 +131,51 @@ class MainActivity : Activity() {
         U.later(60_000) { Tabs.sleepTick() }
         Updater.onStart()
         U.later(2500) { askDefault() }
+    }
+
+    /** The bar's web view (made again if the web engine's process goes away). */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun makeBar(): WebView {
+        val bar = WebView(this)
+        bar.settings.javaScriptEnabled = true
+        bar.setBackgroundColor(Color.parseColor(Prefs.color("bg")))
+        bar.isVerticalScrollBarEnabled = false
+        bar.isHorizontalScrollBarEnabled = false
+        bar.overScrollMode = View.OVER_SCROLL_NEVER
+        bar.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = Bridge.serve(r.url.toString(), true)
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                U.log("bar: web engine process gone (crash=${d.didCrash()})")
+                if (v === Bar.view && !stale) rebuildBar()
+                return true
+            }
+        }
+        Bar.view = bar
+        Bar.ready = false
+        Bar.initTouch()
+        Bridge.attach(bar) { _, _, text -> Bar.onMessage(text) }
+        return bar
+    }
+
+    /**
+     * The web engine's process went away (a page used too much memory, or Android needed it
+     * back): all of AndroidCraft's web views stop with it. Without this, Android closed
+     * AndroidCraft; now the bar is made again, and the tabs load again by themselves.
+     */
+    private fun rebuildBar() {
+        val old = Bar.view
+        val at = stage.indexOfChild(old).coerceAtLeast(0)
+        stage.removeView(old)
+        val bar = makeBar()
+        bar.visibility = old.visibility
+        bar.translationY = old.translationY
+        try { bar.setBackgroundColor(Color.parseColor(Bar.bg)) } catch (_: Exception) { }
+        stage.addView(bar, at, old.layoutParams)
+        old.destroy()
+        // (Typing in the old bar: the new one is not.)
+        if (typing) setTyping(false)
+        bar.loadUrl("https://suppa.ui/ui.html")
     }
 
     /** A view of the stage made later (the tabs screen): laid out like the others. */
@@ -679,9 +712,34 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         if (stale) return
+        resumedNow = false
         if (!restarting) Tabs.saveSession()
         CookieManager.getInstance().flush()
+        // A video going on in its small window (picture in picture) keeps playing: a paused page
+        // would stop it. It is paused when that window closes.
+        if (!isInPictureInPictureMode) Tabs.activeView()?.onPause()
+    }
+
+    /** The small video window ended, and it is not known yet whether it was closed or opened to full size. */
+    private var pipEnded = false
+    private var resumedNow = false
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, cfg: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPip, cfg)
+        if (inPip || stale || resumedNow) return
+        // Closed (stopped already, or next), or opened to full size (resumed next).
+        if (stopped) closedPip() else pipEnded = true
+    }
+
+    /**
+     * The small video window was closed: the video leaves full screen (coming back to AndroidCraft
+     * shows the page, as in Chrome), and the page stops like any page in the background.
+     */
+    private fun closedPip() {
+        pipEnded = false
+        if (fullscreenView != null) Tabs.exitVideo()
         Tabs.activeView()?.onPause()
+        pauseIfIdle()
     }
 
     private var timersPaused = false
@@ -696,26 +754,51 @@ class MainActivity : Activity() {
         super.onStop()
         if (stale) return
         stopped = true
-        // In the background, pages stop running (no battery used), unless a tab plays sound,
-        // is kept awake, may show notifications, or a video plays in its small window.
-        if (!isInPictureInPictureMode && Tabs.tabs.none { it.playing || it.keepAwake || (it.view != null && Notify.allowed(it)) }) {
-            // (One call pauses every page; any loaded tab can make it.)
-            (Tabs.activeView() ?: Tabs.tabs.firstNotNullOfOrNull { it.view })?.let { it.pauseTimers(); timersPaused = true }
-        }
+        // A bookmark change still being written is written now (Android may close AndroidCraft soon).
+        Saved.flush()
+        if (pipEnded) closedPip() else pauseIfIdle()
         // The launcher icon takes the accent colour (only while AndroidCraft is not on screen).
         if (!restarting) Icons.apply()
+    }
+
+    /**
+     * In the background, pages stop running (no battery used), unless a tab plays sound,
+     * is kept awake, may show notifications, or a video plays in its small window.
+     */
+    private fun pauseIfIdle() {
+        if (timersPaused || isInPictureInPictureMode) return
+        if (Tabs.tabs.any { it.playing || it.keepAwake || (it.view != null && Notify.allowed(it)) }) return
+        // (One call pauses every page; any loaded tab can make it.)
+        (Tabs.activeView() ?: Tabs.tabs.firstNotNullOfOrNull { it.view })?.let { it.pauseTimers(); timersPaused = true }
     }
 
     override fun onResume() {
         super.onResume()
         if (stale) return
         stopped = false
+        pipEnded = false
+        resumedNow = true
         if (timersPaused) { (Tabs.activeView() ?: Tabs.tabs.firstNotNullOfOrNull { it.view })?.resumeTimers(); timersPaused = false }
         Tabs.activeView()?.onResume()
         // Waze installed or removed meanwhile: its item in the text menu follows.
         U.bg { WazeActivity.sync(applicationContext) }
         // What BrowserCraft wrote to the shared passwords file meanwhile.
         Sync.onResume()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (stale) return
+        when {
+            // Short of memory (before Android 14 only), or among the first apps Android would
+            // close: every background tab.
+            level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL -> Tabs.trimForMemory(0)
+            // Kept in the background (the level Android 14 and later send): the tabs not looked at
+            // for a while. One you just left keeps its page as it is (a form half filled in).
+            // Not for just leaving the screen (UI_HIDDEN).
+            level >= TRIM_MEMORY_BACKGROUND -> Tabs.trimForMemory(5 * 60_000L)
+        }
     }
 
     /** Update / restore: AndroidCraft starts again with the same tabs. */

@@ -103,7 +103,9 @@
     clearTimeout(sugT);
     // The field still shows this page's address: nothing typed yet (the copied link, most-used sites).
     const text = addrEl.value === state.url ? '' : addrEl.value;
-    sugT = setTimeout(() => post({ cmd: 'suggest', text, seq: ++sugSeq }), 60);
+    // (Numbered now: a late answer for the earlier text is never shown over the new one.)
+    const seq = ++sugSeq;
+    sugT = setTimeout(() => post({ cmd: 'suggest', text, seq }), 60);
   }
   function showSug(items) {
     sug.textContent = '';
@@ -125,7 +127,9 @@
       const t2 = document.createElement('small');
       const bare = it.u.replace(/^https?:\/\/(www\.)?/, '');
       if (it.k === 'clip') t1.textContent = bare;
-      t2.textContent = it.k === 'clip' ? KIND.clip : (KIND[it.k] ? KIND[it.k] + ' · ' : '') + bare;
+      // (The kind in the interface language: with the address after it, the line is no text i18n.js knows.)
+      const kind = (k) => (window.SuppaI18n ? SuppaI18n.t(KIND[k]) : KIND[k]);
+      t2.textContent = it.k === 'clip' ? KIND.clip : (KIND[it.k] ? kind(it.k) + ' · ' : '') + bare;
       if (it.k === 'search') tx.append(t1); else tx.append(t1, t2);
       b.append(ic, tx);
       if (it.k !== 'tab') {
@@ -211,7 +215,8 @@
     if (document.activeElement !== addrEl && !document.body.classList.contains('finding')) {
       for (const id of NATIVE) {
         const b = $(id);
-        if (!b || b.hidden) continue;
+        // (A greyed-out button does nothing: the star of an incognito page removed its bookmark.)
+        if (!b || b.hidden || b.disabled) continue;
         const r = b.getBoundingClientRect();
         if (r.width < 1 || r.height < 1 || getComputedStyle(b).visibility === 'hidden') continue;
         list.push({ id, x: r.left, y: r.top, w: r.width, h: r.height });
@@ -224,7 +229,7 @@
   }
   const laterButtons = () => { if (!btnT) btnT = setTimeout(reportButtons, 50); };
   new ResizeObserver(laterButtons).observe(row2);
-  new MutationObserver(laterButtons).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden', 'style'] });
+  new MutationObserver(laterButtons).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden', 'style', 'disabled'] });
   addrEl.addEventListener('focus', laterButtons);
   addrEl.addEventListener('blur', laterButtons);
   window.addEventListener('resize', laterButtons);

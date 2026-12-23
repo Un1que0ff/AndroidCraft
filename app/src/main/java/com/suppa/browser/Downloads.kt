@@ -81,18 +81,19 @@ object Downloads {
                 p.postMessage(U.obj("t" to "blob", "url" to url, "token" to token, "name" to name).toString())
             }
             url.startsWith("data:") -> saveData(url, name)
-            url.startsWith("http") -> enqueue(url, name, ua, mime ?: "", t?.url ?: "")
+            url.startsWith("http") -> enqueue(url, name, ua, mime ?: "", t?.url ?: "", t)
             else -> Popup.message("Download failed", "AndroidCraft can't download this kind of address.")
         }
     }
 
-    private fun enqueue(url: String, name: String, ua: String, mime: String, referer: String) {
+    private fun enqueue(url: String, name: String, ua: String, mime: String, referer: String, t: Tab?) {
         try {
             val r = DownloadManager.Request(Uri.parse(url))
                 .setTitle(name)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            CookieManager.getInstance().getCookie(url)?.let { r.addRequestHeader("Cookie", it) }
+            // (From an incognito tab: its own cookies, never your normal sign-ins.)
+            Tabs.cookies(t).getCookie(url)?.let { r.addRequestHeader("Cookie", it) }
             if (ua.isNotEmpty()) r.addRequestHeader("User-Agent", ua)
             if (referer.startsWith("http")) r.addRequestHeader("Referer", referer)
             if (mime.isNotEmpty()) r.setMimeType(mime)
@@ -160,8 +161,17 @@ object Downloads {
                 put(MediaStore.Downloads.MIME_TYPE, mime)
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
-            val uri = U.ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
-            if (uri != null) U.ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            val cr = U.ctx.contentResolver
+            // (A file that could not be written shows as failed: it never just vanished without a word.)
+            var uri: Uri? = null
+            try {
+                uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                uri?.let { u -> (cr.openOutputStream(u) ?: throw java.io.IOException("no output")).use { it.write(bytes) } }
+            } catch (e: Exception) {
+                U.log("saving a download: $e")
+                uri?.let { u -> try { cr.delete(u, null, null) } catch (_: Exception) { } }
+                uri = null
+            }
             U.ui {
                 items().add(0, Dl(nextLocal--, name, url, uri?.toString() ?: "", System.currentTimeMillis(), if (uri != null) "done" else "failed",
                     bytes.size.toLong(), bytes.size.toLong(), mime))
@@ -319,6 +329,14 @@ object Downloads {
     }
 
     private fun openFile(d: Dl) {
+        // Deleted or moved since (in a file manager): said so, not "no app opens it".
+        try {
+            U.ctx.contentResolver.openFileDescriptor(Uri.parse(d.uri), "r")?.close()
+        } catch (e: java.io.FileNotFoundException) {
+            Popup.message(I18n.f("Can't open {}", d.name), "The file was moved or deleted.")
+            return
+        } catch (_: Exception) {
+        }
         try {
             val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(d.uri), d.mime.ifEmpty { U.ctx.contentResolver.getType(Uri.parse(d.uri)) ?: "*/*" })
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

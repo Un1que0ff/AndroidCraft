@@ -71,7 +71,7 @@ hook();})();</script>"""
     fun scale() = Prefs.uiScale / 100f
 
     /** Answers requests for AndroidCraft's own pages; null for everything else. */
-    fun serve(url: String, chrome: Boolean = false): WebResourceResponse? {
+    fun serve(url: String, chrome: Boolean = false, incognito: Boolean = false): WebResourceResponse? {
         // (Every request of every page comes here first: the others leave at once.)
         if (!url.startsWith("https://suppa.")) return null
         val uri = Uri.parse(url)
@@ -84,6 +84,9 @@ hook();})();</script>"""
         return when (host) {
             "suppa.ui" -> {
                 if (path.startsWith("thumb/")) {
+                    // Pictures of your tabs: only for the tabs screen, never for a website (which
+                    // could find out how many tabs you have, and their shapes).
+                    if (!chrome) return notFound()
                     val id = path.removePrefix("thumb/").toIntOrNull() ?: 0
                     val bytes = Tabs.thumbFor(id) ?: return notFound()
                     return WebResourceResponse("image/jpeg", null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(bytes))
@@ -101,7 +104,7 @@ hook();})();</script>"""
             "suppa.history" -> html(page("history.html"), false)
             "suppa.downloads" -> html(page("downloads.html"), false)
             "suppa.newtab" -> html(NewTab.html(), false)
-            Pdf.HOST -> Pdf.serve(uri, { id -> html(page("pdf.html").replace("__PDF_ID__", id), false) }, { file(it) }, { notFound() })
+            Pdf.HOST -> Pdf.serve(uri, incognito, { id -> html(page("pdf.html").replace("__PDF_ID__", id), false) }, { file(it) }, { notFound() })
             else -> notFound()
         }
     }
@@ -185,7 +188,9 @@ object NewTab {
         return t.replace("{{SEARCH}}", Prefs.searchBase())
             .replace("{{THEME}}", themeCss())
             .replace("{{VERSION}}", U.version())
-            .replace("{{SHORTCUTS}}", History.mostUsed(8).toString().replace("</", "<\\/"))
+            // (Titles come from websites: no "<" or ">" of theirs can end the script, or anything
+            // else around it, in your own copy of newtab.html too. JSON reads \u003c as "<".)
+            .replace("{{SHORTCUTS}}", History.mostUsed(8).toString().replace("<", "\\u003c").replace(">", "\\u003e"))
     }
 
     private fun themeCss(): String {

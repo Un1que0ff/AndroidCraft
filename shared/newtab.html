@@ -1,7 +1,9 @@
 <!doctype html>
-<!-- AndroidCraft - new tab page. {{SEARCH}} is replaced with the chosen search engine,
-     {{THEME}} with the interface colours and accent, {{VERSION}} with AndroidCraft's version,
-     {{SHORTCUTS}} with the most-used sites from the history ([{url, title, host, name, icon}]). -->
+<!-- AndroidCraft - new tab page. AndroidCraft fills in the four places marked with double
+     braces: SEARCH (the chosen search engine), THEME (the interface colours and accent),
+     VERSION (AndroidCraft's version) and SHORTCUTS (the most-used sites from the history:
+     [{url, title, host, name, icon}]). Write them nowhere else, not even in a comment: every
+     one is filled in, and a site's title must never land in a comment it could end. -->
 <html><head><meta charset="utf-8"><title>New Tab</title>
 <meta name="color-scheme" content="light dark">
 <style>
@@ -33,6 +35,8 @@ body.light img.ic-w,body:not(.light) img.ic-b{filter:invert(1)}
  color:inherit;opacity:0;cursor:pointer;font-size:14px;line-height:20px;padding:0}
 .tile:hover .x{opacity:.6}
 .tile .x:hover{opacity:1;background:rgba(127,127,127,.25)}
+/* A touch screen has no hover: the × always shows (faintly), big enough for a finger. */
+@media (hover:none){.tile .x{opacity:.45;top:0;right:0;width:30px;height:30px;line-height:30px;font-size:16px}}
 </style>
 <!-- The browser's theme and accent colour (filled in by AndroidCraft) -->
 <style>{{THEME}}</style></head>
@@ -124,7 +128,7 @@ function toneIcon(img, src) {
   }
   if (t instanceof Promise) t.then(set); else set(t);
 }
-// Light or dark: AndroidCraft's theme (--theme, from {{THEME}}).
+// Light or dark: AndroidCraft's theme (--theme, from the THEME style above).
 document.body.classList.toggle('light', getComputedStyle(document.documentElement).getPropertyValue('--theme').trim() === 'light');
 // The most-used sites (AndroidCraft fills them in; a page that could not be read shows none).
 let SITES = [];

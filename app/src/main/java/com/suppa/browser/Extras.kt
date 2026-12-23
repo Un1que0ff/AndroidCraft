@@ -30,6 +30,12 @@ object Reader {
             "font" to Prefs.readerFont, "size" to Prefs.readerSize,
             "bg" to Prefs.color("bg"), "fg" to Prefs.color("fg"), "muted" to Prefs.color("muted"),
             "border" to Prefs.color("border"), "field" to Prefs.color("field"), "accent" to Prefs.accentColor(),
+            // Its buttons and texts in the interface language (they were always in English).
+            "text" to U.obj(
+                "none" to I18n.t("This page has no article to show in Reader mode"), "title" to I18n.t("Reader mode"),
+                "font" to I18n.t("Serif or sans-serif font"), "smaller" to I18n.t("Smaller text"), "larger" to I18n.t("Larger text"),
+                "close" to I18n.t("Close Reader mode"), "minutes" to I18n.t("{} min read"), "sans" to I18n.t("Sans"), "serif" to I18n.t("Serif"),
+            ),
         )
         v.evaluateJavascript(
             "(function(){\nif (document.getElementById('bc-reader')) { if (window.__bcReaderClose) window.__bcReaderClose(); return; }\n" +
@@ -126,15 +132,20 @@ object PageTools {
         if (!ok(t)) return
         val v = t!!.view ?: return
         val name = Bar.tabTitle(t).replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), " ").trim().take(80).ifEmpty { "page" } + ".mhtml"
-        val tmp = File(U.ctx.cacheDir, "save-page.mhtml")
+        // (Its own file: two pages saved quickly one after the other never share one.)
+        val tmp = File(U.ctx.cacheDir, "save-page-${System.nanoTime()}.mhtml")
+        val url = t.url
         v.saveWebArchive(tmp.path, false) { path ->
             if (path == null || !tmp.isFile) {
                 Popup.message("Save page", "This page could not be saved.")
                 return@saveWebArchive
             }
-            val bytes = tmp.readBytes()
-            tmp.delete()
-            Downloads.saveFile(name, "multipart/related", bytes, t.url)
+            // (Read off the main thread: a page with its pictures can be many megabytes.)
+            U.bg {
+                val bytes = tmp.readBytes()
+                tmp.delete()
+                Downloads.saveFile(name, "multipart/related", bytes, url)
+            }
         }
     }
 
@@ -185,8 +196,8 @@ object PageTools {
                     Prefs.save()
                 }
                 6 -> Popup.confirm(I18n.f("Delete data of {}?", site), I18n.f("You will be signed out of {}. Other sites keep their data.", site), "Delete") {
-                    android.webkit.WebStorage.getInstance().deleteOrigin(origin)
-                    clearCookies(t.url)
+                    Tabs.storage(t).deleteOrigin(origin)
+                    clearCookies(t)
                     t.view?.reload()
                 }
             }
@@ -194,8 +205,9 @@ object PageTools {
     }
 
     /** Every cookie of the site's address expires now. */
-    private fun clearCookies(url: String) {
-        val cm = android.webkit.CookieManager.getInstance()
+    private fun clearCookies(t: Tab) {
+        val url = t.url
+        val cm = Tabs.cookies(t)
         val host = U.hostOf(url)
         val raw = cm.getCookie(url) ?: return
         val domains = mutableListOf(host)
@@ -220,7 +232,12 @@ object PageTools {
  * Search suggestions; never in incognito tabs).
  */
 object Suggest {
-    fun query(text: String): JSONArray {
+    /** The history part of the suggestions (a search through all of it): off the main thread, one at a time. */
+    private val historyExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var asked = 0
+
+    /** Suggestions for [text] from the phone; [done] gets them on the main thread (not if newer text was typed meanwhile). */
+    fun query(text: String, done: (JSONArray) -> Unit) {
         val out = JSONArray()
         val q = text.trim().lowercase()
         val inc = Tabs.activeTab()?.incognito ?: false
@@ -230,26 +247,42 @@ object Suggest {
             if (url.isEmpty() || !seen.add(key) || out.length() >= 9) return
             out.put(U.obj("k" to kind, "t" to title, "u" to url, "i" to icon, "id" to tabId))
         }
+        fun bare(url: String) = url.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.")
         if (q.isEmpty()) {
             clipboardLink()?.let { add("clip", "Link you copied", it, "") }
-            val most = History.mostUsed(6)
-            for (i in 0 until most.length()) most.optJSONObject(i)?.let { add("hist", it.optString("title"), it.optString("url"), it.optString("icon")) }
-            return out
+        } else {
+            fun match(title: String, url: String) = title.lowercase().contains(q) || bare(url).contains(q)
+            // Open tabs first (switching beats a second copy), then bookmarks, then history.
+            Tabs.tabs.filter { it !== Tabs.activeTab() && it.incognito == inc && it.url.startsWith("http") && match(it.title, it.url) }
+                .take(3).forEach { add("tab", Bar.tabTitle(it), it.url, if (it.incognito) "" else it.favicon, it.id) }
+            val found = ArrayList<Link>()
+            for (n in Saved.nodes()) {
+                if (found.size >= 3) break
+                n.link?.let { if (match(it.title, it.url)) found.add(it) }
+                for (l in n.items) { if (found.size >= 3) break; if (match(l.title, l.url)) found.add(l) }
+            }
+            found.forEach { add("bm", Saved.displayTitle(it), it.url, Saved.iconOf(it)) }
+            if (inc) { done(out); return }
         }
-        fun match(title: String, url: String) = title.lowercase().contains(q) || url.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").contains(q)
-        // Open tabs first (switching beats a second copy), then bookmarks, then history.
-        Tabs.tabs.filter { it !== Tabs.activeTab() && it.incognito == inc && it.url.startsWith("http") && match(it.title, it.url) }
-            .take(3).forEach { add("tab", Bar.tabTitle(it), it.url, if (it.incognito) "" else it.favicon, it.id) }
-        val links = Saved.nodes().flatMap { n -> listOfNotNull(n.link) + n.items }
-        links.filter { match(it.title, it.url) }.take(3).forEach { add("bm", Saved.displayTitle(it), it.url, Saved.iconOf(it)) }
-        if (!inc) {
-            val hist = try { org.json.JSONObject(History.listJson(q, 0, 30)).optJSONArray("items") } catch (_: Exception) { null }
-            // Pages whose address starts with what was typed come first.
-            val list = (0 until (hist?.length() ?: 0)).mapNotNull { hist?.optJSONObject(it) }
-                .sortedBy { if (it.optString("url").lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").startsWith(q)) 0 else 1 }
-            list.forEach { add("hist", it.optString("title"), it.optString("url"), it.optString("icon")) }
+        // (Every letter typed used to wait for a search through the whole history on the main thread.)
+        val n = ++asked
+        historyExec.execute {
+            if (n != asked) return@execute
+            val items = try {
+                if (q.isEmpty()) History.mostUsed(6).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+                else {
+                    val hist = org.json.JSONObject(History.listJson(q, 0, 30)).optJSONArray("items")
+                    // Pages whose address starts with what was typed come first.
+                    (0 until (hist?.length() ?: 0)).mapNotNull { hist?.optJSONObject(it) }
+                        .sortedBy { if (bare(it.optString("url")).startsWith(q)) 0 else 1 }
+                }
+            } catch (e: Exception) { U.log("suggestions: $e"); emptyList() }
+            U.ui {
+                if (n != asked) return@ui
+                items.forEach { add("hist", it.optString("title"), it.optString("url"), it.optString("icon")) }
+                done(out)
+            }
         }
-        return out
     }
 
 

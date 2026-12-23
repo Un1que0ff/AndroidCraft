@@ -57,9 +57,12 @@ object PagesHost {
 
     /** Every open Settings / History / Downloads page gets the new values (theme from the menu...). */
     fun broadcast() {
+        // (Made once: asking Android whether AndroidCraft is the default browser, and the engine's
+        // version, takes a moment each time.)
+        var s: String? = null
         for (t in Tabs.tabs) {
             val v = t.view ?: continue
-            if (Bridge.isSuppa(t.url) && !NewTab.isNewTab(t.url)) Bridge.send(v, state())
+            if (Bridge.isSuppa(t.url) && !NewTab.isNewTab(t.url)) Bridge.send(v, s ?: state().also { s = it })
         }
     }
 
@@ -71,10 +74,8 @@ object PagesHost {
         val reply = { o: Any -> Bridge.send(view, o.toString()) }
         when {
             cmd == "get" -> reply(state())
-            host == "suppa.settings" && cmd == "set" -> {
-                set(v.optString("key"), v.opt("value"))
-                reply(state())
-            }
+            // (A change is sent to every open Settings page, this one too.)
+            host == "suppa.settings" && cmd == "set" -> if (!set(v.optString("key"), v.opt("value"))) reply(state())
             host == "suppa.settings" && cmd == "action" -> U.later(10) { Commands.run(v.optString("name")) }
             host == "suppa.settings" && cmd == "pw" -> Passwords.onPage(view, v)
             host == "suppa.settings" && cmd == "af" -> Autofill.onPage(view, v)
@@ -95,6 +96,7 @@ object PagesHost {
                     if (since == 0L) "Delete all history?" else "Delete the last hour of history?", "This cannot be undone.", "Delete",
                 ) {
                     History.clear(since)
+                    if (since == 0L) Tabs.forgetClosed()
                     reply("{\"type\":\"hist_changed\"}")
                 }
             }
@@ -105,8 +107,8 @@ object PagesHost {
         }
     }
 
-    /** One setting changed (Settings page or a menu). */
-    fun set(key: String, value: Any?) {
+    /** One setting changed (Settings page or a menu). Returns true if the open Settings pages were sent the new values. */
+    fun set(key: String, value: Any?): Boolean {
         val b = value == true
         val n = when (value) {
             is Number -> value.toInt()
@@ -179,12 +181,12 @@ object PagesHost {
             "show_donate" -> Prefs.showDonate = b
             "language" -> {
                 val l = if (text == "auto" || I18n.languages().any { it.first == text }) text else "auto"
-                if (l == Prefs.language) return
+                if (l == Prefs.language) return false
                 Prefs.language = l
                 Prefs.save()
                 // Every page and menu in the new language: AndroidCraft starts again with the same tabs.
                 U.later(300) { MainActivity.act.restart() }
-                return
+                return false
             }
             "web_only" -> { Prefs.webOnly = b; content = true }
             "yt_skip" -> { Prefs.ytSkip = b; content = true }
@@ -193,7 +195,7 @@ object PagesHost {
             "adblock_list" -> {
                 val o = value as? JSONObject
                 val id = o?.optString("id") ?: ""
-                if (AdBlock.CATALOGUE.none { it.id == id }) return
+                if (AdBlock.CATALOGUE.none { it.id == id }) return false
                 if (o?.optBoolean("on") == true) Prefs.adLists.add(id) else Prefs.adLists.remove(id)
                 lists = true
             }
@@ -202,25 +204,30 @@ object PagesHost {
             "popup_allow_remove" -> Prefs.popupAllow.remove(text)
             "http_allow_remove" -> Prefs.httpAllow.remove(text)
             "site_perm_remove" -> Prefs.sitePerms.remove(text)
-            else -> return
+            else -> return false
         }
         Prefs.save()
+        var reload = false
         if (theme) {
             Bar.pushTheme()
             Saved.sync()
             MainActivity.act.applyPageBackground()
-            // Light / dark theme: Dark websites follows it.
-            Tabs.applySettings()
-            // OLED theme on or off: dark websites go black with it (this page loads again).
+            // OLED theme on or off: dark websites go black with it (this page loads again, once
+            // its scripts are the new ones).
             if (Prefs.blackPagesOn() != blackBefore) {
                 content = true
-                if (Prefs.darkPages && Prefs.dark) Tabs.activeView()?.reload()
+                reload = Prefs.darkPages && Prefs.dark
             }
+            // Light / dark theme: Dark websites follows it. (With new page scripts, that is done
+            // below: once is enough.)
+            if (!content) Tabs.applySettings()
         }
         if (content) Content.invalidate()
+        if (reload) Tabs.activeView()?.reload()
         if (lists) AdBlock.listsChanged()
         Bar.sync()
         broadcast()
+        return true
     }
 
     fun clearData() {
@@ -234,6 +241,7 @@ object PagesHost {
             WebStorage.getInstance().deleteAllData()
             Tabs.tabs.firstNotNullOfOrNull { it.view }?.clearCache(true)
             History.clear(0)
+            Tabs.forgetClosed()
             Passwords.deleteAll()
             Popup.message("Browsing data cleared", "")
         }

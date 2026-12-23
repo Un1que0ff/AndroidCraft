@@ -145,6 +145,8 @@ object U {
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
+    private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?$")
+
     /** What was typed in the address bar -> an address (or a search). */
     fun normalizeInput(input: String, searchBase: String): String {
         val t = input.trim()
@@ -154,6 +156,10 @@ object U {
         if (schemes.any { lower.startsWith(it) }) return t
         if (lower.startsWith("localhost") || lower.startsWith("127.0.0.1")) return "http://$t"
         val first = t.split('/', '?', '#').first()
+        // Only numbers: an IP address (a router's page: http), else a search ("3.14" is not a site).
+        if (first.all { it.isDigit() || it == '.' || it == ':' }) {
+            return if (IPV4.matches(first)) "http://$t" else "$searchBase?q=${enc(t)}"
+        }
         val looksLikeHost = !t.contains(' ') && first.contains('.') && !first.startsWith('.') && !first.endsWith('.') &&
             first.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == ':' }
         if (looksLikeHost) return "https://$t"

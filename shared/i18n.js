@@ -20,7 +20,13 @@
   function t(s) {
     if (lang === 'en' || !dict || !dict[lang] || typeof s !== 'string') return s;
     const k = norm(s);
-    const v = dict[lang][k];
+    const d = dict[lang];
+    let v = d[k];
+    if (v === undefined && /\d/.test(k)) {
+      // A text with numbers in it ("7 tabs"): its pattern ("{} tabs"), the numbers put back in order.
+      const p = d[k.replace(/\d+/g, '{}')];
+      if (p !== undefined) { const nums = k.match(/\d+/g); let i = 0; v = p.replace(/\{\}/g, () => (i < nums.length ? nums[i++] : '')); }
+    }
     return v === undefined ? s : s.replace(k, v);
   }
   function skip(el) {

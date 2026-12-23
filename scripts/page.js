@@ -391,7 +391,7 @@
     if (!isNewPassword(el) || el.value) return;
     var pw = strongPassword();
     chip = document.createElement('div');
-    chip.textContent = '🔑  Use a strong password: ' + pw;
+    chip.textContent = '🔑  ' + ((window.__acText && window.__acText.strong) || 'Use a strong password:') + ' ' + pw;
     chipFor = el;
     chip.style.cssText = 'all:initial;position:fixed;z-index:2147483647;' +
       'max-width:calc(100vw - 8px);box-sizing:border-box;padding:9px 12px;border-radius:10px;background:#1f1f1f;color:#ececec;' +

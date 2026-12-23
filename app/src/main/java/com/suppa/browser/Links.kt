@@ -165,9 +165,11 @@ object Links {
         }
     }
 
+    private val NUMBERS = Regex("^[0-9.]+$")
+
     private fun isLocal(host: String): Boolean =
         host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home") || host.endsWith(".internal") ||
-            !host.contains('.') || Regex("^[0-9.]+$").matches(host) || host.contains(':')
+            !host.contains('.') || NUMBERS.matches(host) || host.contains(':')
 
     /** http://site -> https://site, unless the site is local or you opened its http version anyway. */
     fun upgrade(url: String): String? {

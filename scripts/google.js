@@ -55,10 +55,12 @@
     b.href = u.toString();
     b.setAttribute('role', 'switch');
     b.setAttribute('aria-checked', on ? 'true' : 'false');
+    // (In the interface language: AndroidCraft gives the texts.)
+    const TX = OPT.text || {};
     b.title = on
-      ? 'Web only is on: plain web results, without AI Overview and ads, for every search. Tap to turn it off'
-      : 'Web only: plain web results, without AI Overview and ads. Tap to turn it on for every search';
-    b.textContent = 'Web only';
+      ? TX.on || 'Web only is on: plain web results, without AI Overview and ads, for every search. Tap to turn it off'
+      : TX.off || 'Web only: plain web results, without AI Overview and ads. Tap to turn it on for every search';
+    b.textContent = TX.label || 'Web only';
     const dot = document.createElement('span');
     dot.style.cssText = 'display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;'
       + 'background:' + (on ? ink : OPT.accent) + ';';

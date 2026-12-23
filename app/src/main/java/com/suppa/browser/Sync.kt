@@ -155,8 +155,18 @@ object Sync {
         if (enabled() && System.currentTimeMillis() - last > 60_000) syncNow()
     }
 
+    /** A backup is being restored: no sync starts (one could write the last sync's state back after it was forgotten). */
+    @Volatile private var frozen = false
+
+    /** Before a restore (off the main thread): no more syncs, and the one running, if any, has ended. */
+    fun freeze() {
+        frozen = true
+        val until = System.currentTimeMillis() + 30_000
+        while (running && System.currentTimeMillis() < until) Thread.sleep(50)
+    }
+
     fun syncNow() {
-        if (!enabled()) return
+        if (!enabled() || frozen) return
         if (running) { again = true; return }
         val u = uri() ?: return finish(false, I18n.t("Choose the file to sync with"))
         val pass = passphrase() ?: return finish(false, I18n.t("Choose a passphrase to start syncing"))

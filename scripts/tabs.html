@@ -118,10 +118,13 @@
     #top { gap: 4px; padding: 10px 8px; }
     #top > button { width: 36px; min-width: 36px; padding: 0; }
     #seg { gap: 2px; }
-    #seg button { font-size: 0; gap: 0; padding: 0 6px; }
-    #seg button .count { font-size: 9pt; }
-    #seg button.inc .count { background: var(--incognito); border-color: var(--incognito); color: #fff; }
   }
+  /* The words don't fit (a narrow phone, long words as in Russian, a big interface scale): only the
+     counts, never half a word or a cut count. */
+  /* First the other list's word goes, then both. */
+  body.tight1 #seg button:not(.on), body.tight #seg button { font-size: 0; gap: 0; padding: 0 8px; }
+  body.tight1 #seg button:not(.on) .count, body.tight #seg button .count { font-size: 9pt; }
+  body.tight1 #seg button.inc:not(.on) .count, body.tight #seg button.inc .count { background: var(--incognito); border-color: var(--incognito); color: #fff; }
 </style>
 </head>
 <body>
@@ -244,6 +247,17 @@ function groupHead(g, count) {
   return h;
 }
 
+/** Tabs / Incognito with their words, if they fit (checked again when the words are translated). */
+function fitSeg() {
+  const seg = $('seg'), cl = document.body.classList;
+  const over = () => seg.scrollWidth > seg.clientWidth + 1 || [...seg.children].some((el) => el.scrollWidth > el.clientWidth + 1);
+  cl.remove('tight', 'tight1');
+  if (!over()) return;
+  cl.add('tight1');
+  if (over()) cl.replace('tight1', 'tight');
+}
+new MutationObserver(fitSeg).observe($('seg'), { childList: true, characterData: true, subtree: true });
+
 function render() {
   if (drag && drag.on) return;   // finish sorting first
   document.body.classList.toggle('inc-mode', S.inc);
@@ -251,6 +265,7 @@ function render() {
   $('m-inc').classList.toggle('on', S.inc);
   $('c-normal').textContent = S.count;
   $('c-inc').textContent = S.count_inc;
+  fitSeg();
   // (One column on a very narrow screen: two would leave no room for the titles.)
   $('grid').style.setProperty('--cols', window.innerWidth >= 900 ? 4 : window.innerWidth >= 560 ? 3 : window.innerWidth >= 260 ? 2 : 1);
   const groups = new Map(S.groups.map((g) => [g.id, g]));

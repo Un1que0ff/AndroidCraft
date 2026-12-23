@@ -71,10 +71,12 @@ object Bar {
             "typing" -> MainActivity.act.setTyping(v.optBoolean("on"))
             "suggest" -> {
                 val seq = v.optInt("seq")
-                val local = Suggest.query(s("text"))
-                post(U.obj("type" to "suggest", "seq" to seq, "items" to local))
-                // Then the search engine's suggestions, when they come.
-                Suggest.fromEngine(s("text")) { words -> post(U.obj("type" to "suggest", "seq" to seq, "items" to Suggest.merge(local, s("text"), words))) }
+                val text = s("text")
+                Suggest.query(text) { local ->
+                    post(U.obj("type" to "suggest", "seq" to seq, "items" to local))
+                    // Then the search engine's suggestions, when they come.
+                    Suggest.fromEngine(text) { words -> post(U.obj("type" to "suggest", "seq" to seq, "items" to Suggest.merge(local, text, words))) }
+                }
             }
             "suggest_open" -> {
                 val id = v.optInt("tab")
@@ -211,7 +213,7 @@ object Bar {
             "fwd" -> Commands.run("forward")
             "reload" -> Commands.run("reload")
             "home" -> Commands.run("home")
-            "star" -> Saved.toggleActive()
+            "star" -> if (Tabs.activeTab()?.incognito == false) Saved.toggleActive()
             "dl" -> Downloads.menu(x, y)
             "menu" -> Menus.main(x, y)
             "tabsbtn" -> Switcher.open()

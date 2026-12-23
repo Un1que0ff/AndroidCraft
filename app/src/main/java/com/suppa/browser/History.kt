@@ -71,11 +71,13 @@ object History {
     fun iconFor(url: String): String? {
         val host = U.siteOf(url)
         if (host.isEmpty()) return null
-        iconCache[host]?.let { return it }
-        val c = db.rawQuery("SELECT icon FROM icons WHERE host=?", arrayOf(host))
-        val r = if (c.moveToFirst()) c.getString(0) else null
-        c.close()
-        if (r != null) iconCache[host] = r
+        // ("" = known to have none: a menu of many bookmarks asks for each of them every time.)
+        iconCache[host]?.let { return it.ifEmpty { null } }
+        // (Asked on the main thread: never a crash for an icon, e.g. while a backup is restored.)
+        val r = try {
+            db.rawQuery("SELECT icon FROM icons WHERE host=?", arrayOf(host)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        } catch (e: Exception) { return null }
+        iconCache[host] = r ?: ""
         return r
     }
 
@@ -107,6 +109,10 @@ object History {
 
     fun clear(since: Long) {
         db.delete("visits", "t>=?", arrayOf(since.toString()))
+        // The sites' icons go with their visits (the list of icons is a list of the sites visited).
+        // (Not a NULL in the list: with one, NOT IN keeps everything.)
+        db.execSQL("DELETE FROM icons WHERE host NOT IN (SELECT DISTINCT host FROM visits WHERE host IS NOT NULL)")
+        iconCache.clear()
     }
 
     /** The start page: the 8 most-visited sites of the last 90 days. */

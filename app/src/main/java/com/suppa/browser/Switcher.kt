@@ -36,6 +36,11 @@ object Switcher {
     /** Its page is made once the first page has loaded (not while AndroidCraft starts), or when first needed. */
     fun ensure() {
         if (::view.isInitialized) return
+        make()
+    }
+
+    /** Its web view, at [at] among the stage's layers (-1: on top, as when first made). */
+    private fun make(at: Int = -1) {
         view = WebView(stage.context).apply {
             settings.javaScriptEnabled = true
             setBackgroundColor(Color.parseColor(Prefs.color("bg")))
@@ -43,12 +48,30 @@ object Switcher {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = Bridge.serve(r.url.toString(), true)
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+                // The web engine's process went away (with every web view): a new one (else Android closed AndroidCraft).
+                override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                    if (v === view) remake()
+                    return true
+                }
             }
         }
         Bridge.attach(view) { _, _, text -> onMessage(text) }
-        stage.addView(view, FrameLayout.LayoutParams(-1, -1))
+        stage.addView(view, at, FrameLayout.LayoutParams(-1, -1))
         load()
         MainActivity.act.relayout()
+    }
+
+    private fun remake() {
+        val old = view
+        if (shown) {
+            shown = false
+            Tabs.activeView()?.requestFocus()
+        }
+        // (In the same place among the layers: under the menus, as before.)
+        val at = stage.indexOfChild(old)
+        stage.removeView(old)
+        old.destroy()
+        make(at)
     }
 
     private fun load() {

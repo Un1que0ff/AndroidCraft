@@ -1,7 +1,6 @@
 package com.suppa.browser
 
 import android.net.Uri
-import android.webkit.CookieManager
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import java.io.ByteArrayInputStream
@@ -19,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object Pdf {
     const val HOST = "suppa.pdf"
-    private class Doc(val url: String, val ua: String)
+    private class Doc(val url: String, val ua: String, val incognito: Boolean)
     private val docs = ConcurrentHashMap<String, Doc>()
 
     private fun dir() = File(U.ctx.cacheDir, "pdf").also { it.mkdirs() }
@@ -43,13 +42,15 @@ object Pdf {
     }
 
     /** Requests of the viewer (called on WebView's network thread). */
-    fun serve(uri: Uri, page: (String) -> WebResourceResponse, file: (String) -> WebResourceResponse, notFound: () -> WebResourceResponse): WebResourceResponse {
+    fun serve(uri: Uri, incognito: Boolean, page: (String) -> WebResourceResponse, file: (String) -> WebResourceResponse, notFound: () -> WebResourceResponse): WebResourceResponse {
         val path = (uri.path ?: "/").trimStart('/')
         if (path.isEmpty() || path == "index.html") {
             val src = uri.getQueryParameter("src") ?: ""
             if (!src.startsWith("http")) return notFound()
             val id = java.util.UUID.randomUUID().toString().replace("-", "")
-            docs[id] = Doc(src, Tabs.defaultUserAgent())
+            // (Only the last few viewers' files are kept: the list doesn't grow while AndroidCraft runs.)
+            if (docs.size > 30) docs.keys.take(docs.size - 30).forEach { docs.remove(it) }
+            docs[id] = Doc(src, Tabs.defaultUserAgent(), incognito)
             return page(id)
         }
         if (path.startsWith("pdfjs/")) return file(path)
@@ -77,7 +78,9 @@ object Pdf {
                 c.connectTimeout = 20000
                 c.readTimeout = 60000
                 c.setRequestProperty("User-Agent", d.ua)
-                CookieManager.getInstance().getCookie(url)?.let { c.setRequestProperty("Cookie", it) }
+                // (An incognito tab's PDF with its own cookies, never with your normal sign-ins.)
+                // (This is a network thread: the list of tabs is not read here.)
+                Tabs.cookies(d.incognito).getCookie(url)?.let { c.setRequestProperty("Cookie", it) }
                 val code = c.responseCode
                 if (code in 300..399 && hops++ < 8) {
                     url = URL(URL(url), c.getHeaderField("Location") ?: break).toString()

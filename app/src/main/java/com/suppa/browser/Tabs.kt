@@ -25,6 +25,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -92,6 +93,8 @@ class Tab(val id: Int, var url: String, val incognito: Boolean) {
     var keepAwake = false
     /** Reader mode is on for this page. */
     var reader = false
+    /** When its page last crashed the web engine (uptime ms; 0 = not lately). */
+    var crashedAt = 0L
     val scripts = mutableListOf<ScriptHandler>()
 }
 
@@ -121,6 +124,8 @@ object Tabs {
     fun indexOf(t: Tab) = tabs.indexOf(t)
     fun byId(id: Int) = tabs.firstOrNull { it.id == id }
     fun hasClosed() = closed.isNotEmpty()
+    /** History deleted: the closed tabs' list goes too (it is history). */
+    fun forgetClosed() = closed.clear()
     private fun tabOf(v: WebView) = tabs.firstOrNull { it.view === v }
 
     // ---- open / close / switch ------------------------------------------------------------
@@ -154,13 +159,21 @@ object Tabs {
             (u.encodedPath ?: "").trimEnd('/') + (u.encodedQuery?.let { "?$it" } ?: "")
     } catch (_: Exception) { url }
 
+    private val GOOGLE_HOST = Regex("^(www\\.)?google\\.[a-z.]+$")
+    private var homeFor: String? = null
+    private var homeKey = ""
+
     /** An empty start page: AndroidCraft's new tab, the home page, or Google's own start page (no search). */
     fun isStartPage(url: String): Boolean {
-        if (NewTab.isNewTab(url) || pageKey(url) == pageKey(Prefs.home)) return true
+        if (NewTab.isNewTab(url)) return true
+        // (Asked for every tab at once: the home page's key is made once, not each time.)
+        val home = Prefs.home
+        if (home != homeFor) { homeKey = pageKey(home); homeFor = home }
+        if (pageKey(url) == homeKey) return true
         return try {
             val u = Uri.parse(url)
             val host = u.host?.lowercase() ?: return false
-            Regex("^(www\\.)?google\\.[a-z.]+$").matches(host) && (u.path ?: "").trimEnd('/') in listOf("", "/webhp") &&
+            GOOGLE_HOST.matches(host) && (u.path ?: "").trimEnd('/').let { it == "" || it == "/webhp" } &&
                 u.getQueryParameter("q").isNullOrEmpty()
         } catch (_: Exception) { false }
     }
@@ -487,6 +500,19 @@ object Tabs {
         tabs.filter { it !== activeTab() && !it.keepAwake }.forEach { unload(it) }
     }
 
+    /**
+     * Android is short of memory: the background tabs not looked at for [idleMs] are unloaded
+     * (not one playing sound, kept awake or showing notifications), so Android is less likely to
+     * close all of AndroidCraft.
+     */
+    fun trimForMemory(idleMs: Long) {
+        val now = System.currentTimeMillis()
+        val drop = tabs.filter { it !== activeTab() && it.view != null && now - it.lastActive >= idleMs && !it.keepAwake && !it.playing && !Notify.allowed(it) }
+        if (drop.isEmpty()) return
+        U.log("low memory: ${drop.size} background tabs unloaded")
+        drop.forEach { unload(it) }
+    }
+
     private fun trimLive() {
         val live = tabs.filter { it.view != null && it !== activeTab() && !it.keepAwake && !it.playing }.sortedBy { it.lastActive }
         val extra = live.size - (MAX_LIVE - 1)
@@ -505,13 +531,27 @@ object Tabs {
     }
 
     private var incognitoProfile = false
+    /** The incognito tabs' own cookies and site data (kept here: usable from any thread). */
+    @Volatile private var incognitoCookies: CookieManager? = null
+    @Volatile private var incognitoStorage: WebStorage? = null
+
+    /** The cookies of [t]'s pages: an incognito tab's own (a download or PDF from it never goes with your normal sign-ins). */
+    fun cookies(t: Tab?): CookieManager = cookies(t?.incognito == true)
+
+    /** The incognito tabs' cookies, or the normal ones (safe on any thread: no list of tabs is read). */
+    fun cookies(incognito: Boolean): CookieManager = (if (incognito) incognitoCookies else null) ?: CookieManager.getInstance()
+
+    /** The site data (storage) of [t]'s pages. */
+    fun storage(t: Tab?): WebStorage = (if (t?.incognito == true) incognitoStorage else null) ?: WebStorage.getInstance()
 
     private fun useIncognitoProfile(v: WebView): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
         return try {
-            ProfileStore.getInstance().getOrCreateProfile("incognito")
+            val p = ProfileStore.getInstance().getOrCreateProfile("incognito")
             WebViewCompat.setProfile(v, "incognito")
             incognitoProfile = true
+            incognitoCookies = p.cookieManager
+            incognitoStorage = p.webStorage
             true
         } catch (e: Exception) {
             U.log("incognito profile: $e")
@@ -525,6 +565,8 @@ object Tabs {
         U.later(300) {
             if (tabs.any { it.incognito }) return@later
             try {
+                incognitoCookies = null
+                incognitoStorage = null
                 ProfileStore.getInstance().deleteProfile("incognito")
                 incognitoProfile = false
             } catch (e: Exception) {
@@ -588,7 +630,7 @@ object Tabs {
         Bridge.attach(v) { view, host, text -> tabOf(view)?.let { PagesHost.onMessage(it, view, host, text) } }
         Content.attach(t, v)
         v.webViewClient = PageClient()
-        v.webChromeClient = PageChrome()
+        v.webChromeClient = PageChrome(t.incognito)
         v.setDownloadListener { url, ua, cd, mime, _ -> Downloads.start(t, url, ua, cd, mime) }
         // Long press on a link or image: AndroidCraft's own menu.
         v.setOnTouchListener { _, e ->
@@ -699,7 +741,7 @@ object Tabs {
 
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
             val url = req.url.toString()
-            Bridge.serve(url)?.let { return it }
+            Bridge.serve(url, incognito = viewTab[view]?.incognito == true)?.let { return it }
             if (req.isForMainFrame) return null
             if (!Prefs.adblock) return null
             // (This thread is not the main one: the list of tabs may be changing right now.)
@@ -825,7 +867,19 @@ object Tabs {
             if (t != null) {
                 t.history = historyOf(t)
                 destroyView(t)
-                if (t === activeTab()) U.later(100) { activate(tabs.indexOf(t)) }
+                if (t === activeTab()) {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (detail.didCrash() && t.crashedAt != 0L && now - t.crashedAt < 30_000) {
+                        // The same page crashed again right away: not loaded again by itself (it would
+                        // crash over and over). Reload tries again.
+                        t.crashedAt = 0L
+                        t.loading = false
+                        U.later(300) { Popup.message("This page stopped working", "It may need more memory than the phone has free. Tap reload to try again.") }
+                    } else {
+                        if (detail.didCrash()) t.crashedAt = now
+                        U.later(100) { if (t.view == null && t === activeTab()) activate(tabs.indexOf(t)) }
+                    }
+                }
                 changed()
             } else {
                 (view.parent as? ViewGroup)?.removeView(view)
@@ -851,7 +905,9 @@ object Tabs {
         if (chrome is PageChrome) chrome.exitVideo() else MainActivity.act.hideFullscreenView()
     }
 
-    private class PageChrome : WebChromeClient() {
+    private const val STOP_DIALOGS = "Don't let this page show more dialogs"
+
+    private class PageChrome(private val incognito: Boolean) : WebChromeClient() {
         override fun onReceivedTitle(view: WebView, title: String?) {
             val t = tabOf(view) ?: return
             t.title = title ?: ""
@@ -923,26 +979,53 @@ object Tabs {
         }
 
         override fun onPermissionRequest(req: PermissionRequest) {
-            U.ui { Perms.webRequest(req) }
+            U.ui { Perms.webRequest(req, incognito) }
         }
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
-            Perms.location(origin, cb)
+            Perms.location(origin, cb, incognito)
         }
 
+        // A page that shows dialogs again and again (an alert in a loop would never let you
+        // leave it): from its third one, a button stops them until it loads another page.
+        private var dialogs = 0
+        private var dialogsPage = ""
+        private var dialogsStopped = false
+
+        /** Dialogs of [view]'s page may show; counted, and the stop button wanted with this one. */
+        private fun dialogOk(view: WebView): Boolean {
+            val page = view.url ?: ""
+            if (page != dialogsPage) { dialogsPage = page; dialogs = 0; dialogsStopped = false }
+            if (dialogsStopped) return false
+            dialogs++
+            return true
+        }
+
+        private fun dialogTitle(url: String, pattern: String) =
+            U.siteOf(url).takeIf { it.isNotEmpty() }?.let { I18n.f(pattern, it) } ?: I18n.t(if (pattern == "{} says") "This page says" else "This page asks")
+
         override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
-            Popup.dialog(U.siteOf(url).ifEmpty { "This page" } + " says", message, listOf("OK"), center = true) { result.confirm() }
+            if (!dialogOk(view)) { result.confirm(); return true }
+            val buttons = if (dialogs >= 3) listOf("OK", STOP_DIALOGS) else listOf("OK")
+            Popup.dialog(dialogTitle(url, "{} says"), message, buttons, center = true) { i ->
+                if (i == 1) dialogsStopped = true
+                result.confirm()
+            }
             return true
         }
 
         override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
-            Popup.dialog(U.siteOf(url).ifEmpty { "This page" } + " asks", message, listOf("OK", "Cancel"), center = true) { i ->
+            if (!dialogOk(view)) { result.cancel(); return true }
+            val buttons = if (dialogs >= 3) listOf("OK", "Cancel", STOP_DIALOGS) else listOf("OK", "Cancel")
+            Popup.dialog(dialogTitle(url, "{} asks"), message, buttons, center = true) { i ->
+                if (i == 2) dialogsStopped = true
                 if (i == 0) result.confirm() else result.cancel()
             }
             return true
         }
 
         override fun onJsPrompt(view: WebView, url: String, message: String, def: String?, result: JsPromptResult): Boolean {
+            if (!dialogOk(view)) { result.cancel(); return true }
             Popup.prompt(message, def ?: "") { v -> if (v == null) result.cancel() else result.confirm(v) }
             return true
         }

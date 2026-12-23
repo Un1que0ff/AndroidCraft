@@ -52,7 +52,8 @@ object Prefs {
     var rowOrder = mutableListOf("tabs", "nav", "saved")
     val colorsDark = mutableListOf<Pair<String, String>>()
     val colorsLight = mutableListOf<Pair<String, String>>()
-    val allow = mutableListOf<String>()
+    /** Sites where ads are allowed. (Read by every page request, off the main thread, while you may change it: never "changed while read".) */
+    val allow: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
     var textZoom = 100
 
     // Phone extras (Settings -> Browsing).

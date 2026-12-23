@@ -45,13 +45,27 @@ class Item(var id: Long = 0, var label: String = "") {
     fun glyph(g: String) = apply { glyph = g }
     fun tail(t: String) = apply { tail = t }
 
-    fun json(): JSONObject = U.obj(
-        "id" to id, "l" to label, "k" to key, "i" to icon, "c" to checked, "e" to enabled, "s" to sep, "h" to hot,
-        "d" to drag, "H" to heading, "P" to para, "g" to glyph, "T" to tail,
-        "R" to JSONArray().apply { row.forEach { put(U.obj("id" to it.id, "g" to it.glyph, "t" to it.title, "e" to it.enabled, "c" to it.on)) } },
-        "sub" to JSONArray().apply { sub.forEach { put(it.json()) } },
-        "ctx" to JSONArray().apply { ctx.forEach { put(it.json()) } },
-    )
+    /** (Only what is set: a menu of thousands of bookmarks, each with its own menu, is made and read a few times quicker.) */
+    fun json(): JSONObject {
+        val o = JSONObject()
+        o.put("id", id)
+        o.put("l", label)
+        o.put("e", enabled)
+        if (key.isNotEmpty()) o.put("k", key)
+        if (icon.isNotEmpty()) o.put("i", icon)
+        if (checked) o.put("c", true)
+        if (sep) o.put("s", true)
+        if (hot) o.put("h", true)
+        if (drag) o.put("d", true)
+        if (heading) o.put("H", true)
+        if (para) o.put("P", true)
+        if (glyph.isNotEmpty()) o.put("g", glyph)
+        if (tail.isNotEmpty()) o.put("T", tail)
+        if (row.isNotEmpty()) o.put("R", JSONArray().apply { row.forEach { put(U.obj("id" to it.id, "g" to it.glyph, "t" to it.title, "e" to it.enabled, "c" to it.on)) } })
+        if (sub.isNotEmpty()) o.put("sub", JSONArray().apply { sub.forEach { put(it.json()) } })
+        if (ctx.isNotEmpty()) o.put("ctx", JSONArray().apply { ctx.forEach { put(it.json()) } })
+        return o
+    }
 
     companion object {
         fun sep() = Item().apply { sep = true }
@@ -104,6 +118,11 @@ object Popup {
             setOnClickListener { finish(null) }
         }
         stage.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+        make()
+    }
+
+    /** Its web view, at [at] among the stage's layers (-1: on top, as when first made). */
+    private fun make(at: Int = -1) {
         view = WebView(stage.context).apply {
             settings.javaScriptEnabled = true
             setBackgroundColor(Color.TRANSPARENT)
@@ -112,12 +131,28 @@ object Popup {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = Bridge.serve(r.url.toString(), true)
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+                // The web engine's process went away (with every web view): a new one (else Android closed AndroidCraft).
+                override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                    if (v === view) remake()
+                    return true
+                }
             }
             elevation = U.dp(12f).toFloat()
         }
         Bridge.attach(view) { _, _, text -> onMessage(text) }
-        stage.addView(view, FrameLayout.LayoutParams(U.dp(240f), U.dp(100f)))
+        stage.addView(view, at, FrameLayout.LayoutParams(U.dp(240f), U.dp(100f)))
         load()
+    }
+
+    /** A new menu page; the menu or dialog that was open closes (its answer: closed), the next waiting one shows. */
+    private fun remake() {
+        val old = view
+        val at = stage.indexOfChild(old)
+        stage.removeView(old)
+        old.destroy()
+        queued = null
+        make(at)
+        if (onPick != null || visible) finish(null)
     }
 
     private fun load() {
